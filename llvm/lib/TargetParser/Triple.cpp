@@ -720,6 +720,7 @@ static Triple::VendorType parseVendor(StringRef VendorName) {
 #define TRIPLE_VENDOR(Enum, Name) .Case(Name, Triple::Enum)
 #define TRIPLE_VENDOR_ALIAS(Enum, AliasName) .Case(AliasName, Triple::Enum)
 #include "llvm/TargetParser/TripleName.def"
+      //CLANG_EXTRA_OE_VENDORS_CASES
       .Default(Triple::UnknownVendor);
 }
 
