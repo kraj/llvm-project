@@ -734,6 +734,7 @@ static Triple::OSType parseOS(StringRef OSName) {
 
 static Triple::EnvironmentType parseEnvironment(StringRef EnvironmentName) {
   return StringSwitch<Triple::EnvironmentType>(EnvironmentName)
+      .StartsWith("gnuabin32", Triple::GNUABIN32)
 #define TRIPLE_ENV(Enum, Name, CMakeOverride) .StartsWith(Name, Triple::Enum)
 #include "llvm/TargetParser/TripleName.def"
       .Default(Triple::UnknownEnvironment);
@@ -1099,6 +1100,7 @@ Triple::Triple(std::string &&Str) : Data(std::move(Str)) {
       Environment =
           StringSwitch<Triple::EnvironmentType>(Components[0])
               .StartsWith("mipsn32", Triple::GNUABIN32)
+              .StartsWith("mips64-n32", Triple::GNUABIN32)
               .StartsWith("mips64", Triple::GNUABI64)
               .StartsWith("mipsisa64", Triple::GNUABI64)
               .StartsWith("mipsisa32", Triple::GNU)
@@ -1497,7 +1499,9 @@ StringRef Triple::getEnvironmentVersionString() const {
     return "";
 
   StringRef EnvironmentTypeName = getEnvironmentTypeName(getEnvironment());
-  EnvironmentName.consume_front(EnvironmentTypeName);
+  if (!EnvironmentName.consume_front(EnvironmentTypeName) &&
+      getEnvironment() == Triple::GNUABIN32)
+    EnvironmentName.consume_front("gnuabin32");
 
   if (EnvironmentName.contains("-")) {
     // -obj is the suffix
