@@ -1,0 +1,15 @@
+#!/bin/bash
+#
+# The llvm-config wrapper will act as a pure pass-through to the native llvm-config
+# while preserving Yocto-specific environment variables used for alternate executable
+# and library path resolution.
+#
+SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
+NEXT_LLVM_CONFIG="@LLVM_CONFIG_PATH@"
+export YOCTO_ALTERNATE_EXE_PATH="${YOCTO_ALTERNATE_EXE_PATH:="$(readlink -f "$SCRIPT_DIR/../llvm-config")"}"
+if [ -d "$(readlink -f "$SCRIPT_DIR/../../lib64")" ]; then
+    export YOCTO_ALTERNATE_LIBDIR="${YOCTO_ALTERNATE_LIBDIR:="/lib64"}"
+else
+    export YOCTO_ALTERNATE_LIBDIR="${YOCTO_ALTERNATE_LIBDIR:="/lib"}"
+fi
+exec "$NEXT_LLVM_CONFIG" "$@"
