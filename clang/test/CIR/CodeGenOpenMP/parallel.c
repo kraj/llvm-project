@@ -53,6 +53,25 @@ void parallel_with_operations() {
   // CHECK-NEXT: omp.terminator
   // CHECK-NEXT: }
 }
+// A `shared` clause is a no-op: shared variables already refer to their
+// enclosing storage, so the region reads and writes the same alloca as the
+// enclosing function rather than a privatized copy.
+void shared_parallel() {
+  // CHECK: cir.func{{.*}}@shared_parallel
+  int a;
+  // CHECK-NEXT: %[[A:.*]] = cir.alloca "a"
+#pragma omp parallel shared(a)
+  {
+   a = a + 1;
+  }
+  // CHECK-NEXT: omp.parallel {
+  // CHECK-NEXT: cir.load align(4) %[[A]]
+  // CHECK-NEXT: cir.const #cir.int<1> : !s32i
+  // CHECK-NEXT: cir.add nsw %{{.*}}, %{{.*}} : !s32i
+  // CHECK-NEXT: cir.store align(4) %{{.*}}, %[[A]] : !s32i, !cir.ptr<!s32i>
+  // CHECK-NEXT: omp.terminator
+  // CHECK-NEXT: }
+}
 void proc_bind_parallel() {
   // CHECK: cir.func{{.*}}@proc_bind_parallel
 #pragma omp parallel proc_bind(master)
