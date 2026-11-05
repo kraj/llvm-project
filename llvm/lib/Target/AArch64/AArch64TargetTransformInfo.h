@@ -21,6 +21,7 @@
 #include "AArch64TargetMachine.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/CodeGen/BasicTTIImpl.h"
+#include "llvm/CodeGen/GuardedIntrinsicInfo.h"
 #include "llvm/IR/FMF.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Intrinsics.h"
@@ -29,6 +30,8 @@
 #include <optional>
 
 namespace llvm {
+
+const GuardedIntrinsicInfo &getAArch64GuardedIntrinsicInfo();
 
 class APInt;
 class Instruction;
@@ -82,6 +85,10 @@ public:
   explicit AArch64TTIImpl(const AArch64TargetMachine *TM, const Function &F)
       : BaseT(TM, F.getDataLayout()), ST(TM->getSubtargetImpl(F)),
         TLI(ST->getTargetLowering()) {}
+
+  const GuardedIntrinsicInfo *getIntrinsicInfo() const override {
+    return &getAArch64GuardedIntrinsicInfo();
+  }
 
   bool areInlineCompatible(const Function *Caller,
                            const Function *Callee) const override;

@@ -19,6 +19,8 @@
 #include "llvm/CodeGen/BasicTTIImpl.h"
 #include "llvm/CodeGen/CostTable.h"
 #include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/CodeGen/ValueTypes.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
@@ -8477,4 +8479,58 @@ bool AArch64TTIImpl::isLegalMaskedCompressStore(Type *DataType,
 
   return isElementTypeLegalForCompressStore(
       EVT(LT.second.getScalarType()).getTypeForEVT(Ctx));
+}
+
+#include "AArch64GenIntrinsicFeatureChecks.inc"
+
+namespace {
+
+class AArch64GuardedIntrinsicInfoImpl final
+    : public AArch64GuardedIntrinsicInfo {
+
+  StringRef getDefaultModeName(const TargetSubtargetInfo &STI) const override {
+    const auto &ST = static_cast<const AArch64Subtarget &>(STI);
+    return ST.isStreaming() ? "streaming" : "non-streaming";
+  }
+
+  StringRef getGuardModeName(unsigned GuardIndex) const override {
+    return GuardIndex == 0 ? "non-streaming" : "streaming";
+  }
+
+  bool matchesType(Type *Actual, Type *Expected,
+                   const DataLayout &DL) const override {
+    if (Actual == Expected)
+      return true;
+    if (Expected->isPointerTy())
+      return Actual->isPointerTy();
+    if (auto *ActualVector = dyn_cast<VectorType>(Actual)) {
+      if (auto *ExpectedVector = dyn_cast<VectorType>(Expected)) {
+        auto *Pointer = dyn_cast<PointerType>(ActualVector->getElementType());
+        return Pointer &&
+               ExpectedVector->getElementType()->isIntegerTy(
+                   DL.getPointerSizeInBits(Pointer->getAddressSpace())) &&
+               ActualVector->getElementCount() ==
+                   ExpectedVector->getElementCount();
+      }
+    }
+    if (auto *ActualStruct = dyn_cast<StructType>(Actual)) {
+      if (auto *ExpectedStruct = dyn_cast<StructType>(Expected)) {
+        if (ActualStruct->getNumElements() != ExpectedStruct->getNumElements())
+          return false;
+        for (unsigned I = 0; I < ActualStruct->getNumElements(); ++I)
+          if (!matchesType(ActualStruct->getElementType(I),
+                           ExpectedStruct->getElementType(I), DL))
+            return false;
+        return true;
+      }
+    }
+    return false;
+  }
+};
+
+} // namespace
+
+const GuardedIntrinsicInfo &llvm::getAArch64GuardedIntrinsicInfo() {
+  static const AArch64GuardedIntrinsicInfoImpl Info;
+  return Info;
 }
