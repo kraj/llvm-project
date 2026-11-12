@@ -15,6 +15,7 @@
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/Object/Archive.h"
+#include "llvm/Support/Allocator.h"
 
 namespace lld::macho {
 
@@ -86,13 +87,35 @@ public:
   Symbol *find(llvm::CachedHashStringRef name);
   Symbol *find(StringRef name) { return find(llvm::CachedHashStringRef(name)); }
 
+  size_t shardIndex(llvm::CachedHashStringRef name) const {
+    return name.hash() >> (32 - shardBits);
+  }
+  static constexpr unsigned shardBits = 6;
+  static constexpr size_t numShards = 1 << shardBits;
+
 private:
   std::pair<Symbol *, bool> insert(llvm::CachedHashStringRef name,
                                    const InputFile *);
   std::pair<Symbol *, bool> insert(StringRef name, const InputFile *file) {
     return insert(llvm::CachedHashStringRef(name), file);
   }
-  llvm::DenseMap<llvm::CachedHashStringRef, int> symMap;
+
+  // The table is split into shards by name hash. Each shard is only ever
+  // touched by one thread at a time, which is what lets the symbols of many
+  // files be added in parallel: every name lands in exactly one shard.
+  struct Shard {
+    // Maps a name to its symbol. Note this holds the Symbol * directly rather
+    // than an index into a list, so that the list order can be defined
+    // independently of the map.
+    llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> map;
+  };
+  std::vector<Shard> shards{numShards};
+  // Shard by the high bits of the hash: DenseMap picks buckets by the low
+  // bits, so those have to stay evenly distributed within each shard.
+  Shard &shardFor(llvm::CachedHashStringRef name) {
+    return shards[shardIndex(name)];
+  }
+
   std::vector<Symbol *> symVector;
 };
 
