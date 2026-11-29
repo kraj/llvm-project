@@ -4399,7 +4399,7 @@ bool GVNPassImpl::processFoldableTerminator(Instruction *TI) {
     return false;
 
   BasicBlock *BB = TI->getParent();
-  bool Changed = false;
+  SmallVector<BasicBlock *, 4> DeadRoots;
   for (BasicBlock *Succ :
        SmallSetVector<BasicBlock *, 4>(llvm::from_range, successors(BB))) {
     if (Succ == LiveSucc || DeadBlocks.count(Succ))
@@ -4411,11 +4411,12 @@ bool GVNPassImpl::processFoldableTerminator(Instruction *TI) {
       if (!DeadRoot)
         continue;
     }
-
-    addDeadBlock(DeadRoot);
-    Changed = true;
+    DeadRoots.push_back(DeadRoot);
   }
-  return Changed;
+
+  for (BasicBlock *DeadRoot : DeadRoots)
+    addDeadBlock(DeadRoot);
+  return !DeadRoots.empty();
 }
 
 // performPRE() will trigger assert if it comes across an instruction without
