@@ -173,7 +173,31 @@ define void @tensor_store_from_lds_full_mask(<4 x i32> %d0, <8 x i32> %d1) {
 ; CHECK-LABEL: define void @tensor_store_from_lds_full_mask(
 ; CHECK-SAME: <4 x i32> [[D0:%.*]], <8 x i32> [[D1:%.*]]) {
 ; CHECK-NEXT:    [[D1_MASK:%.*]] = insertelement <8 x i32> [[D1]], i32 65535, i64 0
+; CHECK-NEXT:    br label %[[DOTSPLIT:.*]]
+; CHECK:       [[DOTSPLIT]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP1]])
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> [[D0]], <8 x i32> [[D1_MASK]], <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.ballot.i32(i1 true)
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 63)
+; CHECK-NEXT:    [[TMP4:%.*]] = atomicrmw or ptr addrspace(3) null, i32 0 syncscope("singlethread") monotonic, align 4
+; CHECK-NEXT:    br label %[[DOTSPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT:.*]]
+; CHECK:       [[DOTSPLIT_SPLIT_SPLIT_SPLIT_SPLIT_SPLIT]]:
+; CHECK-NEXT:    call void @llvm.amdgcn.init.exec(i64 0)
+; CHECK-NEXT:    call void @llvm.amdgcn.end.cf.i32(i32 [[TMP3]])
+; CHECK-NEXT:    call void @llvm.amdgcn.s.wait.dscnt(i16 0)
 ; CHECK-NEXT:    ret void
 ;
   %d1.mask = insertelement <8 x i32> %d1, i32 65535, i64 0

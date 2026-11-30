@@ -47,6 +47,9 @@ private:
   bool visitCvtScale(IntrinsicInst &I);
   bool visitUnscaledWMMA(IntrinsicInst &I);
   bool visitMcastLoad(IntrinsicInst &I);
+  bool visitAsyncStoreFromLDS(IntrinsicInst &I);
+
+  void insertLDSFlush(BasicBlock::iterator I);
 };
 
 class AMDGPULowerIntrinsicsLegacy : public ModulePass {
@@ -129,6 +132,15 @@ bool AMDGPULowerIntrinsicsImpl::run() {
         break;
       forEachCall(F,
                   [&](IntrinsicInst *II) { Changed |= visitMcastLoad(*II); });
+      break;
+    case Intrinsic::amdgcn_tensor_store_from_lds:
+    case Intrinsic::amdgcn_global_store_async_from_lds_b8:
+    case Intrinsic::amdgcn_global_store_async_from_lds_b32:
+    case Intrinsic::amdgcn_global_store_async_from_lds_b64:
+    case Intrinsic::amdgcn_global_store_async_from_lds_b128:
+      forEachCall(F, [&](IntrinsicInst *II) {
+        Changed |= visitAsyncStoreFromLDS(*II);
+      });
       break;
     }
   }
@@ -421,6 +433,41 @@ bool AMDGPULowerIntrinsicsImpl::visitMcastLoad(IntrinsicInst &I) {
   if (IsTensor)
     NewMask = B.CreateInsertElement(MaskOp, NewMask, uint64_t(0));
   I.setArgOperand(MaskIdx, NewMask);
+  return true;
+}
+
+void AMDGPULowerIntrinsicsImpl::insertLDSFlush(BasicBlock::iterator I) {
+  SplitBlock(I->getParent(), I);
+
+  IRBuilder<> B(I);
+  const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(*I->getFunction());
+  Type *MaskTy = B.getIntNTy(ST.getWavefrontSize());
+  Value *OldExec =
+      B.CreateIntrinsic(Intrinsic::amdgcn_ballot, MaskTy, {B.getTrue()});
+
+  SplitBlock(I->getParent(), I);
+  IRBuilder<> Flush(I);
+  Flush.CreateIntrinsic(Intrinsic::amdgcn_init_exec, {B.getInt64(0x3f)});
+  Flush.CreateAtomicRMW(
+      AtomicRMWInst::BinOp::Or,
+      ConstantPointerNull::get(B.getPtrTy(AMDGPUAS::LOCAL_ADDRESS)),
+      B.getInt32(0), Align(4), AtomicOrdering::Monotonic,
+      SyncScope::SingleThread);
+
+  BasicBlock *NewB = SplitBlock(I->getParent(), I);
+  IRBuilder<> After(NewB->begin());
+  After.CreateIntrinsic(Intrinsic::amdgcn_init_exec, {B.getInt64(0)});
+  After.CreateIntrinsic(Intrinsic::amdgcn_end_cf, {MaskTy}, {OldExec});
+  After.CreateIntrinsic(Intrinsic::amdgcn_s_wait_dscnt, {B.getInt16(0)});
+}
+
+bool AMDGPULowerIntrinsicsImpl::visitAsyncStoreFromLDS(IntrinsicInst &I) {
+  const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(*I.getFunction());
+  if (!ST.hasNeedsLDSFlushForAsyncStoreFromLDS())
+    return false;
+
+  insertLDSFlush(I.getIterator());
+  insertLDSFlush(std::next(I.getIterator()));
   return true;
 }
 
