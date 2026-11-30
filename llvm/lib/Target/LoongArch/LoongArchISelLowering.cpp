@@ -580,6 +580,12 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
   if (Subtarget.hasSCQ()) {
     setMaxAtomicSizeInBitsSupported(128);
     setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i128, Custom);
+    // Aligned 128-bit LSX loads and stores are single-copy atomic, so use
+    // them for i128 atomic loads and stores.
+    if (Subtarget.hasExtLSX()) {
+      setOperationAction(ISD::ATOMIC_LOAD, MVT::i128, Custom);
+      setOperationAction(ISD::ATOMIC_STORE, MVT::i128, Custom);
+    }
   }
 
   // Disable strict node mutation.
@@ -600,6 +606,8 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
   switch (Op.getOpcode()) {
   case ISD::ATOMIC_FENCE:
     return lowerATOMIC_FENCE(Op, DAG);
+  case ISD::ATOMIC_STORE:
+    return lowerATOMIC_STORE(Op, DAG);
   case ISD::EH_DWARF_CFA:
     return lowerEH_DWARF_CFA(Op, DAG);
   case ISD::GlobalAddress:
@@ -4319,6 +4327,20 @@ SDValue LoongArchTargetLowering::lowerATOMIC_FENCE(SDValue Op,
   return Op;
 }
 
+SDValue LoongArchTargetLowering::lowerATOMIC_STORE(SDValue Op,
+                                                   SelectionDAG &DAG) const {
+  auto *N = cast<AtomicSDNode>(Op.getNode());
+  assert(N->getVal().getValueType() == MVT::i128 && Subtarget.hasExtLSX() &&
+         "Unexpected custom legalisation");
+
+  // Store the value with a single (atomic) VST.
+  SDLoc DL(Op);
+  auto [Lo, Hi] = DAG.SplitScalar(N->getVal(), DL, MVT::i64, MVT::i64);
+  SDValue Vec = DAG.getBuildVector(MVT::v2i64, DL, {Lo, Hi});
+  return DAG.getStore(N->getChain(), DL, Vec, N->getBasePtr(),
+                      N->getMemOperand());
+}
+
 static SDValue convertRMEncoding(SelectionDAG &DAG, const SDLoc &DL,
                                  MVT GRLenVT, SDValue RMValue) {
   // LLVM rounding mode encoding differs from LoongArch FCSR encoding:
@@ -5885,6 +5907,22 @@ replaceINTRINSIC_WO_CHAINResults(SDNode *N, SmallVectorImpl<SDValue> &Results,
   }
 }
 
+static void replaceATOMIC_LOAD_128Results(SDNode *N,
+                                          SmallVectorImpl<SDValue> &Results,
+                                          SelectionDAG &DAG) {
+  assert(N->getValueType(0) == MVT::i128 && "Unexpected custom legalisation");
+  auto *Node = cast<AtomicSDNode>(N);
+
+  // Load the value with a single (atomic) VLD.
+  SDLoc DL(N);
+  SDValue Ld = DAG.getLoad(MVT::v2i64, DL, Node->getChain(), Node->getBasePtr(),
+                           Node->getMemOperand());
+  SDValue Lo = DAG.getExtractVectorElt(DL, MVT::i64, Ld, 0);
+  SDValue Hi = DAG.getExtractVectorElt(DL, MVT::i64, Ld, 1);
+  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128, Lo, Hi));
+  Results.push_back(Ld.getValue(1));
+}
+
 static void replaceCMP_XCHG_128Results(SDNode *N,
                                        SmallVectorImpl<SDValue> &Results,
                                        SelectionDAG &DAG) {
@@ -5899,6 +5937,8 @@ static void replaceCMP_XCHG_128Results(SDNode *N,
   case AtomicOrdering::SequentiallyConsistent:
     Opcode = LoongArch::PseudoCmpXchg128Acquire;
     break;
+  // An unordered i128 atomic load is expanded to a cmpxchg without LSX.
+  case AtomicOrdering::Unordered:
   case AtomicOrdering::Monotonic:
   case AtomicOrdering::Release:
     Opcode = LoongArch::PseudoCmpXchg128;
@@ -6284,6 +6324,10 @@ void LoongArchTargetLowering::ReplaceNodeResults(
   }
   case ISD::ATOMIC_CMP_SWAP: {
     replaceCMP_XCHG_128Results(N, Results, DAG);
+    break;
+  }
+  case ISD::ATOMIC_LOAD: {
+    replaceATOMIC_LOAD_128Results(N, Results, DAG);
     break;
   }
   case ISD::TRUNCATE: {
@@ -11851,10 +11895,13 @@ bool LoongArchTargetLowering::shouldInsertFencesForAtomic(
 
   // On LA64, atomic store operations with IntegerBitWidth of 32 and 64 do not
   // require fences beacuse we can use amswap_db.[w/d].
+  // i128 atomic stores are lowered to VST if LSX is available, which also
+  // needs fences.
   Type *Ty = I->getOperand(0)->getType();
   if (isa<StoreInst>(I) && Ty->isIntegerTy()) {
     unsigned Size = Ty->getIntegerBitWidth();
-    return (Size == 8 || Size == 16);
+    return (Size == 8 || Size == 16 ||
+            (Size == 128 && Subtarget.hasSCQ() && Subtarget.hasExtLSX()));
   }
 
   return false;
@@ -11981,6 +12028,11 @@ LoongArchTargetLowering::shouldExpandAtomicRMWInIR(
     const AtomicRMWInst *AI) const {
   // TODO: Add more AtomicRMWInst that needs to be extended.
 
+  // There is no 128-bit AM* instruction, expand i128 atomicrmw to a
+  // cmpxchg (LL.D/SC.Q) loop.
+  if (AI->getType()->getPrimitiveSizeInBits() == 128)
+    return AtomicExpansionKind::CmpXChg;
+
   // Since floating-point operation requires a non-trivial set of data
   // operations, use CmpXChg to expand.
   if (AI->isFloatingPointOperation() ||
@@ -12064,6 +12116,17 @@ getIntrinsicForMaskedAtomicRMWBinOp(unsigned GRLen,
   }
 
   llvm_unreachable("Unexpected GRLen\n");
+}
+
+TargetLowering::AtomicExpansionKind
+LoongArchTargetLowering::shouldExpandAtomicStoreInIR(
+    const StoreInst *SI) const {
+  // Without LSX there is no single-copy atomic 128-bit store, expand it to an
+  // atomicrmw xchg, which is then expanded to a cmpxchg (LL.D/SC.Q) loop.
+  if (SI->getValueOperand()->getType()->getPrimitiveSizeInBits() == 128 &&
+      !Subtarget.hasExtLSX())
+    return AtomicExpansionKind::Expand;
+  return AtomicExpansionKind::None;
 }
 
 TargetLowering::AtomicExpansionKind
