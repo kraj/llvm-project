@@ -3677,8 +3677,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
       isAllowed<AAAddressSpace>() || isAllowed<AAIsDead>()) {
     Success = checkForAllInstructionsImpl(
         nullptr, OpcodeInstMap, LoadStorePred, nullptr, nullptr,
-        {(unsigned)Instruction::Load, (unsigned)Instruction::Store},
-        UsedAssumedInformation);
+        {Instruction::Load, Instruction::Store}, UsedAssumedInformation);
     assert(Success && "Expected the check call to be successful!");
   }
 
@@ -3691,7 +3690,7 @@ void Attributor::identifyDefaultAbstractAttributes(Function &F) {
   if (isAllowed<AAAllocationInfo>()) {
     Success = checkForAllInstructionsImpl(
         nullptr, OpcodeInstMap, AAAllocationInfoPred, nullptr, nullptr,
-        {(unsigned)Instruction::Alloca}, UsedAssumedInformation);
+        {Instruction::Alloca}, UsedAssumedInformation);
     assert(Success && "Expected the check call to be successful!");
   }
 }
