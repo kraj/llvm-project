@@ -6182,8 +6182,11 @@ void CodeGenFunction::EmitOMPTaskDirective(const OMPTaskDirective &S) {
   }
 
   OMPTaskDataTy Data;
-  // Check if we should emit tied or untied task.
-  Data.Tied = !S.getSingleClause<OMPUntiedClause>();
+  // Check if we should emit tied or untied task. On the device, only tied tasks
+  // are supported and the runtime executes the task immediately on the
+  // encountering thread, so choose tied.
+  Data.Tied = !S.getSingleClause<OMPUntiedClause>() ||
+              CGM.getLangOpts().OpenMPIsTargetDevice;
   auto &&BodyGen = [CS](CodeGenFunction &CGF, PrePostActionTy &) {
     CGF.EmitStmt(CS->getCapturedStmt());
   };
