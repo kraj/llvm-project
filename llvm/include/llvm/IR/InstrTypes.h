@@ -755,9 +755,10 @@ public:
     FCMP_ULE = 13,  ///< 1 1 0 1    True if unordered, less than, or equal
     FCMP_UNE = 14,  ///< 1 1 1 0    True if unordered or not equal
     FCMP_TRUE = 15, ///< 1 1 1 1    Always true (always folded)
+    FCMP_TOTAL = 16, // TOTAL ORDER less than
     FIRST_FCMP_PREDICATE = FCMP_FALSE,
-    LAST_FCMP_PREDICATE = FCMP_TRUE,
-    BAD_FCMP_PREDICATE = FCMP_TRUE + 1,
+    LAST_FCMP_PREDICATE = FCMP_TOTAL,
+    BAD_FCMP_PREDICATE = FCMP_TOTAL + 1,
     ICMP_EQ = 32,  ///< equal
     ICMP_NE = 33,  ///< not equal
     ICMP_UGT = 34, ///< unsigned greater than

@@ -2583,4 +2583,7 @@ let SVETargetGuard = "(sve2p3|sme2p3),fpv2", SMETargetGuard = "(sve2p3|sme2p3),f
 
   def SVMAXMGINMV :  SInst<"svmaxmginmv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fmaxmginmv", [VerifyRuntimeMode]>;
   def SVMINMGINMV :  SInst<"svminmginmv[_{d}]", "sPd", "hfd",  MergeNone, "aarch64_sve_fminmginmv", [VerifyRuntimeMode]>;
+
+  def SVCMTL :  SInst<"svcmtl[_{d}]", "Pdd", "hfd",  MergeNone, "", [VerifyRuntimeMode]>;
+  def SVCMTLMG :  SInst<"svcmtlmg[_{d}]", "Pdd", "hfd",  MergeNone, "", [VerifyRuntimeMode]>;
 }

@@ -5520,6 +5520,56 @@ let Predicates = [HasSVE2p3_or_SME2p3, HasFPv2] in {
   defm FCMTL_PZZ   : sve_fp_3op_u_pd_totalcomp<0b100, "fcmtl">;
   defm FCMTLMG_PZZ : sve_fp_3op_u_pd_totalcomp<0b101, "fcmtlmg">;
 
+  // Signed comparison of these keys implements the total order.
+  // For negative values, the key flips every bit except the sign bit.
+  def : Pat<(nxv8i1 (AArch64setcc_z (SVEAllActive),
+               (xor (nxv8i16 (bitconvert (nxv8f16 ZPR:$a))),
+                    (AArch64lsr_p (SVEAllActive),
+                      (AArch64asr_p (SVEAllActive),
+                        (nxv8i16 (bitconvert (nxv8f16 ZPR:$a))),
+                        (nxv8i16 (splat_vector (i32 15)))),
+                      (nxv8i16 (splat_vector (i32 1))))),
+               (xor (nxv8i16 (bitconvert (nxv8f16 ZPR:$b))),
+                    (AArch64lsr_p (SVEAllActive),
+                      (AArch64asr_p (SVEAllActive),
+                        (nxv8i16 (bitconvert (nxv8f16 ZPR:$b))),
+                        (nxv8i16 (splat_vector (i32 15)))),
+                      (nxv8i16 (splat_vector (i32 1))))),
+               SETLE)),
+            (FCMTL_PZZ_H $a, $b)>;
+
+  def : Pat<(nxv4i1 (AArch64setcc_z (SVEAllActive),
+               (xor (nxv4i32 (bitconvert (nxv4f32 ZPR:$a))),
+                    (AArch64lsr_p (SVEAllActive),
+                      (AArch64asr_p (SVEAllActive),
+                        (nxv4i32 (bitconvert (nxv4f32 ZPR:$a))),
+                        (nxv4i32 (splat_vector (i32 31)))),
+                      (nxv4i32 (splat_vector (i32 1))))),
+               (xor (nxv4i32 (bitconvert (nxv4f32 ZPR:$b))),
+                    (AArch64lsr_p (SVEAllActive),
+                      (AArch64asr_p (SVEAllActive),
+                        (nxv4i32 (bitconvert (nxv4f32 ZPR:$b))),
+                        (nxv4i32 (splat_vector (i32 31)))),
+                      (nxv4i32 (splat_vector (i32 1))))),
+               SETLE)),
+            (FCMTL_PZZ_S $a, $b)>;
+
+  def : Pat<(nxv2i1 (AArch64setcc_z (SVEAllActive),
+               (xor (nxv2i64 (bitconvert (nxv2f64 ZPR:$a))),
+                    (AArch64lsr_p (SVEAllActive),
+                      (AArch64asr_p (SVEAllActive),
+                        (nxv2i64 (bitconvert (nxv2f64 ZPR:$a))),
+                        (nxv2i64 (splat_vector (i64 63)))),
+                      (nxv2i64 (splat_vector (i64 1))))),
+               (xor (nxv2i64 (bitconvert (nxv2f64 ZPR:$b))),
+                    (AArch64lsr_p (SVEAllActive),
+                      (AArch64asr_p (SVEAllActive),
+                        (nxv2i64 (bitconvert (nxv2f64 ZPR:$b))),
+                        (nxv2i64 (splat_vector (i64 63)))),
+                      (nxv2i64 (splat_vector (i64 1))))),
+               SETLE)),
+            (FCMTL_PZZ_D $a, $b)>;
+
   defm FMAXINM_ZPmZZ   : sve_fp_2op_p_zds_minmax<0b0, 0b00, "fmaxinm", int_aarch64_sve_fmaxinm>;
   defm FMININM_ZPmZZ   : sve_fp_2op_p_zds_minmax<0b0, 0b01, "fmininm", int_aarch64_sve_fmininm>;
   defm FMAXMGINM_ZPmZZ : sve_fp_2op_p_zds_minmax<0b1, 0b00, "fmaxmginm", int_aarch64_sve_fmaxmginm>;

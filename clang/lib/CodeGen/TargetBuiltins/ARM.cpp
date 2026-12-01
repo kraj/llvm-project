@@ -4474,6 +4474,31 @@ Value *CodeGenFunction::EmitAArch64SVEBuiltinExpr(unsigned BuiltinID,
     return Builder.CreateIntrinsic(Intrinsic::aarch64_sve_dupq_lane, {Ty},
                                    {Insert, Builder.getInt64(0)});
   }
+  case SVE::BI__builtin_sve_svcmtl_f16:
+  case SVE::BI__builtin_sve_svcmtl_f32:
+  case SVE::BI__builtin_sve_svcmtl_f64: {
+    auto *VecTy = cast<llvm::ScalableVectorType>(Ops[0]->getType());
+    llvm::Type *IntVecTy = llvm::VectorType::getInteger(VecTy);
+    unsigned BitWidth = IntVecTy->getScalarSizeInBits();
+
+    // Perform ordering of floating points
+    Value* Bitconvert = Builder.CreateBitCast(Ops[0], IntVecTy);
+    Value* SignMask = Builder.CreateAShr(Bitconvert, BitWidth-1);
+    Value* ZeroSign = Builder.CreateLShr(SignMask, 1);
+    Value* Ordered = Builder.CreateXor(ZeroSign, Bitconvert);
+
+    Value* BitconvertB = Builder.CreateBitCast(Ops[1], IntVecTy);
+    Value* SignMaskB = Builder.CreateAShr(BitconvertB, BitWidth-1);
+    Value* ZeroSignB = Builder.CreateLShr(SignMaskB, 1);
+    Value* OrderedB = Builder.CreateXor(ZeroSignB, BitconvertB);
+
+    return EmitSVEPredicateCast(Builder.CreateICmpSLE(Ordered, OrderedB), cast<llvm::ScalableVectorType>(Ty));
+  }
+  case SVE::BI__builtin_sve_svcmtlmg_f16:
+  case SVE::BI__builtin_sve_svcmtlmg_f32:
+  case SVE::BI__builtin_sve_svcmtlmg_f64: {
+
+  }
   }
 
   /// Should not happen
