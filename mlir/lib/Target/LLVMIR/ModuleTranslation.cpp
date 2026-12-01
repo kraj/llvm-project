@@ -1024,7 +1024,11 @@ llvm::CallInst *mlir::LLVM::detail::createIntrinsicCall(
   llvm::Function *llvmIntr = llvm::Intrinsic::getOrInsertDeclaration(
       module, intrinsic, overloadedTypes);
 
-  return builder.CreateCall(llvmIntr, args, opBundles);
+  llvm::CallInst *call = builder.CreateCall(llvmIntr, args, opBundles);
+  if (intrOp->getInherentAttr(LLVMDialect::getStrictfpAttrName())
+          .value_or(Attribute{}))
+    call->addFnAttr(llvm::Attribute::StrictFP);
+  return call;
 }
 
 /// Given a single MLIR operation, create the corresponding LLVM IR operation

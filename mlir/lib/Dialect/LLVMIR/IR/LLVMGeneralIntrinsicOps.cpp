@@ -27,13 +27,13 @@ using namespace mlir::LLVM;
 void LLVM::AssumeOp::build(OpBuilder &builder, OperationState &state,
                            mlir::Value cond) {
   return build(builder, state, cond, /*op_bundle_operands=*/{},
-               /*op_bundle_tags=*/ArrayAttr{});
+               /*op_bundle_tags=*/ArrayAttr{}, /*strictfp=*/UnitAttr{});
 }
 
 void LLVM::AssumeOp::build(OpBuilder &builder, OperationState &state,
                            Value cond, llvm::StringRef tag, ValueRange args) {
   return build(builder, state, cond, ArrayRef<ValueRange>(args),
-               builder.getStrArrayAttr(tag));
+               builder.getStrArrayAttr(tag), /*strictfp=*/UnitAttr{});
 }
 
 void LLVM::AssumeOp::build(OpBuilder &builder, OperationState &state,

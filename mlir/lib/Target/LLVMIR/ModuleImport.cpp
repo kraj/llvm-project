@@ -2570,8 +2570,17 @@ FlatSymbolRefAttr ModuleImport::convertCalleeName(llvm::CallBase *callInst) {
 }
 
 LogicalResult ModuleImport::convertIntrinsic(llvm::CallInst *inst) {
-  if (succeeded(iface.convertIntrinsic(builder, inst, *this)))
+  if (succeeded(iface.convertIntrinsic(builder, inst, *this))) {
+    // Intrinsic ops with an inherent `strictfp` attribute take it from the call
+    // site.
+    Operation *op = lookupOperation(inst);
+    StringRef strictfpName = LLVMDialect::getStrictfpAttrName();
+    if (op && op->getInherentAttr(strictfpName) &&
+        inst->getAttributes().hasFnAttr(llvm::Attribute::StrictFP))
+      op->setInherentAttr(builder.getStringAttr(strictfpName),
+                          builder.getUnitAttr());
     return success();
+  }
 
   Location loc = translateLoc(inst->getDebugLoc());
   return emitError(loc) << "unhandled intrinsic: " << renderValue(*inst);
