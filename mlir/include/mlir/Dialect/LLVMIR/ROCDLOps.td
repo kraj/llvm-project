@@ -130,7 +130,7 @@ class ROCDL_MbcntOp<string mnemonic> :
     ROCDL_IntrOp<"mbcnt." # mnemonic, [], [], [Pure], 1,
     0, 0, /*requiresArgAndResultAttrs=*/1> {
   dag args = (ins I32:$in0, I32:$in1);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let results = (outs I32:$res);
   let assemblyFormat = [{
     $in0 `,` $in1  prop-dict attr-dict `:` `(` type($in0) `,` type($in1) `)` `->` type($res)
@@ -1625,7 +1625,7 @@ def ROCDL_swmmac_i32_16x16x128_iu8 : ROCDL_SWMMAC_ModsABClamp_IntrOp<"swmmac.i32
 class ROCDL_LDS_Read_Tr_IntrOp<string mnemonic> :
   ROCDL_IntrOp<mnemonic, [1], [], [], 1, 0, 1> {
   dag args = (ins Arg<ROCDLBufferLDS, "", [MemRead]>:$ptr);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$ptr prop-dict attr-dict `:` type($ptr) `->` type($res)";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -1664,7 +1664,7 @@ class ROCDL_TrLoadOp<ROCDL_TrLoadOpMeta meta> :
   ROCDL_IntrOp<meta.mnemonic, [1], [], [], 1, 0, 1> {
 
   dag args = (ins Arg<LLVM_PointerInAddressSpace<meta.addrKind.space>, "", [MemRead]>:$ptr);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let summary = "Loads and transposes a matrix from " # meta.addrKind.name # " memory to registers (available in gfx1250+).";
   let description = [{
     Load a matrix of }] # meta.inBits # [{-bit data from the }] # meta.addrKind.name # [{ memory,
@@ -1717,7 +1717,7 @@ def ROCDL_LoadToLDSOp :
                  I32Attr:$size,
                  I32Attr:$offset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_PreGfx12CachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = [{
     $globalPtr `,`  $ldsPtr `,` $size `,` $offset `,`
     custom<CachePolicy>($aux)
@@ -1737,7 +1737,7 @@ def ROCDL_LoadAsyncToLDSOp :
                  I32Attr:$size,
                  I32Attr:$offset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_PreGfx12CachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = [{
     $globalPtr `,`  $ldsPtr `,` $size `,` $offset `,`
     custom<CachePolicy>($aux)
@@ -1784,7 +1784,7 @@ def ROCDL_GlobalLoadLDSOp :
                  I32Attr:$size,
                  I32Attr:$offset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_PreGfx12CachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = [{
     $globalPtr `,`  $ldsPtr `,` $size `,` $offset `,`
     custom<CachePolicy>($aux)
@@ -1804,7 +1804,7 @@ def ROCDL_GlobalLoadAsyncLDSOp :
                  I32Attr:$size,
                  I32Attr:$offset,
                  ROCDL_DefaultCachePolicyAttr<ROCDL_PreGfx12CachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = [{
     $globalPtr `,`  $ldsPtr `,` $size `,` $offset `,`
     custom<CachePolicy>($aux)
@@ -1846,7 +1846,7 @@ foreach bitsVal = [8, 32, 64, 128] in {
                    Arg<ROCDLBufferLDS, "", [MemWrite]>:$ldsPtr,
                    I32Attr:$offset,
                    ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$aux);
-    let arguments = !con(args, baseArgs);
+    let prepend arguments = args;
     let assemblyFormat = [{
       $globalPtr `,`  $ldsPtr `,` $offset `,`
       custom<CachePolicy>($aux)
@@ -1885,7 +1885,7 @@ foreach bitsVal = [8, 32, 64, 128] in {
                    Arg<ROCDLBufferLDS, "", [MemRead]>:$ldsPtr,
                    I32Attr:$offset,
                    ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$aux);
-    let arguments = !con(args, baseArgs);
+    let prepend arguments = args;
     let assemblyFormat = [{
       $globalPtr `,`  $ldsPtr `,` $offset `,`
       custom<CachePolicy>($aux)
@@ -1921,7 +1921,7 @@ foreach bitsVal = [8, 32, 64, 128] in {
                    I32Attr:$offset,
                    ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$cpol,
                    I32:$mask);
-    let arguments = !con(args, baseArgs);
+    let prepend arguments = args;
     let assemblyFormat = [{
       $globalPtr `,`  $ldsPtr `,` $offset `,`
       custom<CachePolicy>($cpol) `,` $mask
@@ -1958,7 +1958,7 @@ class ROCDL_TensorLDSIntrOp<string mnemonic> :
                   ROCDL_V4I32Type:$dgroup2, ROCDL_V4I32Type:$dgroup3,
                   ROCDL_V8I32Type:$dgroup4,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$cachePolicy);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let summary = "Base class for ROCDL tensor load/store to/from LDS.";
   let description = [{
     Moves tiles of tensor data between global memory and LDS. The tile is
@@ -2016,7 +2016,7 @@ def ROCDL_RawPtrBufferLoadOp :
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($res)";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2030,7 +2030,7 @@ def ROCDL_PtrSBufferLoadOp :
   dag args = (ins Arg<ROCDLBufferRsrc, "", [MemRead]>:$rsrc,
                   I32:$offset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$rsrc `,` $offset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($res)";
   string llvmBuilder = baseLlvmBuilder # [{
     llvm::MDNode *metadata = llvm::MDNode::get(inst->getContext(), {});
@@ -2052,7 +2052,7 @@ def ROCDL_RawPtrBufferLoadLdsOp :
                   I32:$soffset,
                   I32:$offset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$rsrc `,` $ldsPtr `,` $size `,` $voffset `,` $soffset `,` $offset `,` custom<CachePolicy>($aux) prop-dict attr-dict";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2070,7 +2070,7 @@ def ROCDL_RawPtrBufferLoadAsyncLdsOp :
                   I32:$soffset,
                   I32:$offset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_PreGfx12CachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$rsrc `,` $ldsPtr `,` $size `,` $voffset `,` $soffset `,` $offset `,` custom<CachePolicy>($aux) prop-dict attr-dict";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2102,7 +2102,7 @@ def ROCDL_RawPtrBufferStoreOp :
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2121,7 +2121,7 @@ def ROCDL_RawPtrBufferAtomicCmpSwap :
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$src `,` $cmp `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($res)";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2138,7 +2138,7 @@ class ROCDL_RawPtrBufferAtomicRet<string op> :
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let assemblyFormat = "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2217,7 +2217,7 @@ def ROCDL_GlobalPrefetchOp :
   ROCDL_IntrOp<"global.prefetch", [], [], [], 0, 0, 1, 0, [1], ["cachePolicy"]> {
   dag args = (ins Arg<LLVM_PointerInAddressSpace<1>, "", [MemWrite, MemRead]>:$ptr,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$cachePolicy);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let description = [{
     Prefetches 1 byte of data per lane from global memory into the WGP-cache or L2-cache.
     Available on gfx1250+.
@@ -2241,7 +2241,7 @@ def ROCDL_FlatPrefetchOp :
   ROCDL_IntrOp<"flat.prefetch", [], [], [], 0, 0, 1, 0, [1], ["cachePolicy"]> {
   dag args = (ins Arg<LLVM_PointerInAddressSpace<0>, "", [MemWrite, MemRead]>:$ptr,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>:$cachePolicy);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let description = [{
     Prefetches 1 byte of data per lane using flat-memory addresses into the WGP-cache or L2-cache.
     Available on gfx1250+.
@@ -2268,7 +2268,7 @@ def ROCDL_DsAtomicBarrierArriveRtnOp :
   ROCDL_IntrOp<"ds.atomic.barrier.arrive.rtn.b64", [], [], [], 1, 0, 1, 0, [], []> {
   dag args = (ins Arg<ROCDLBufferLDS, "", [MemRead, MemWrite]>:$barrierPtr,
                   I64:$val);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let description = [{
     Waits on a given DS barrier and decrements its pending count by a given value. Note, the barrier state
     is given as a 64-bit structure containing pending count, phase and init count. The op returns the old
@@ -2294,7 +2294,7 @@ def ROCDL_DsAtomicBarrierArriveRtnOp :
 def ROCDL_DsAtomicAsyncBarrierArriveOp :
   ROCDL_IntrOp<"ds.atomic.async.barrier.arrive.b64", [], [], [], 0, 0, 1, 0, [], []> {
   dag args = (ins Arg<ROCDLBufferLDS, "", [MemWrite]>:$barrierPtr);
-  let arguments = !con(args, baseArgs);
+  let prepend arguments = args;
   let description = [{
     Waits on a given DS barrier and decrements pending count by -1.
     Stays in order with ASYNC loads to LDS, and uses ASYNCcnt to track its completion.

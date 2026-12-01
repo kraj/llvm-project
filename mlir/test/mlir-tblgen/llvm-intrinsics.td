@@ -28,7 +28,7 @@
 // CHECK: 0,
 // It does not implement the alias analysis interface.
 // CHECK: 0>
-// CHECK: Arguments<(ins LLVM_Type, LLVM_Type
+// CHECK: let prepend arguments = (ins LLVM_Type, LLVM_Type);
 
 //---------------------------------------------------------------------------//
 
@@ -49,8 +49,17 @@
 // GROUPS: 1,
 // It does not implement the alias analysis interface.
 // GROUPS: 0>
-// It has an access group attribute.
-// GROUPS: OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups
+// The access group attribute comes from the base class.
+// GROUPS: let prepend arguments = (ins LLVM_Type, LLVM_Type);
+//
+// RUN: cat %S/../../../llvm/include/llvm/IR/Intrinsics.td \
+// RUN: | grep -v "llvm/IR/Intrinsics" \
+// RUN: | mlir-tblgen -gen-llvmir-intrinsics -I %S/../../../llvm/include/ --llvmir-intrinsics-filter=ptrmask --llvmir-intrinsics-access-group-regexp=ptrmask \
+// RUN: | mlir-tblgen -gen-op-decls -I %S/../../include \
+// RUN: | FileCheck --check-prefix=GROUPS-ODS %s
+
+// GROUPS-ODS-LABEL: class ptrmask
+// GROUPS-ODS: getAccessGroupsAttr()
 
 //---------------------------------------------------------------------------//
 
@@ -71,10 +80,19 @@
 // ALIAS: 0,
 // It implements the alias analysis interface.
 // ALIAS: 1>
-// It has alias scopes, noalias, and tbaa.
-// ALIAS: OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes
-// ALIAS: OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes
-// ALIAS: OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa
+// The alias scopes, noalias, and tbaa attributes come from the base class.
+// ALIAS: let prepend arguments = (ins LLVM_Type, LLVM_Type);
+//
+// RUN: cat %S/../../../llvm/include/llvm/IR/Intrinsics.td \
+// RUN: | grep -v "llvm/IR/Intrinsics" \
+// RUN: | mlir-tblgen -gen-llvmir-intrinsics -I %S/../../../llvm/include/ --llvmir-intrinsics-filter=ptrmask --llvmir-intrinsics-alias-analysis-regexp=ptrmask \
+// RUN: | mlir-tblgen -gen-op-decls -I %S/../../include \
+// RUN: | FileCheck --check-prefix=ALIAS-ODS %s
+
+// ALIAS-ODS-LABEL: class ptrmask
+// ALIAS-ODS: getAliasScopesAttr()
+// ALIAS-ODS: getNoaliasScopesAttr()
+// ALIAS-ODS: getTbaaAttr()
 
 //---------------------------------------------------------------------------//
 

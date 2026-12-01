@@ -233,17 +233,9 @@ static bool emitIntrinsic(const Record &record, llvm::raw_ostream &os) {
   if (!intr.hasSideEffects())
     traits.push_back("NoMemoryEffect");
 
-  // Prepare strings for operands.
+  // Prepare strings for operands. The base class appends the attributes that
+  // the access group and alias analysis flags require.
   SmallVector<StringRef, 8> operands(intr.getNumOperands(), "LLVM_Type");
-  if (requiresAccessGroup)
-    operands.push_back(
-        "OptionalAttr<LLVM_AccessGroupArrayAttr>:$access_groups");
-  if (requiresAliasAnalysis) {
-    operands.push_back("OptionalAttr<LLVM_AliasScopeArrayAttr>:$alias_scopes");
-    operands.push_back(
-        "OptionalAttr<LLVM_AliasScopeArrayAttr>:$noalias_scopes");
-    operands.push_back("OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa");
-  }
 
   // Emit the definition.
   os << "def LLVM_" << intr.getProperRecordName() << " : " << opBaseClass
@@ -255,10 +247,10 @@ static bool emitIntrinsic(const Record &record, llvm::raw_ostream &os) {
   printBracketedRange(traits, os);
   os << ", " << intr.getNumResults() << ", "
      << (requiresAccessGroup ? "1" : "0") << ", "
-     << (requiresAliasAnalysis ? "1" : "0") << ">, Arguments<(ins"
-     << (operands.empty() ? "" : " ");
+     << (requiresAliasAnalysis ? "1" : "0") << "> {\n"
+     << "  let prepend arguments = (ins" << (operands.empty() ? "" : " ");
   llvm::interleaveComma(operands, os);
-  os << ")>;\n\n";
+  os << ");\n}\n\n";
 
   return false;
 }

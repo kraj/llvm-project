@@ -366,8 +366,9 @@ class LLVM_MemAccessOpBase<string mnemonic, list<Trait> traits = []> :
 // "requiresFastmath", and "requiresArgAndResultAttrs" indicate which
 // interfaces the intrinsic implements. When a flag is set, the "baseArgs"
 // list includes the arguments required by the corresponding interface.
-// Derived intrinsics must append "baseArgs" to their argument list if they
-// enable any of these flags.
+// The arguments default to "baseArgs", and derived intrinsics add their own
+// with `let prepend arguments`, so a new flag reaches every intrinsic without
+// editing it.
 //
 // LLVM `immargs` can be represented as MLIR attributes by providing both
 // the `immArgPositions` and `immArgAttrNames` lists. These two lists should
@@ -503,6 +504,21 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
       op.setRangeAttr(::mlir::LLVM::ConstantRangeAttr::get($_builder.getContext(), value.getLower(), value.getUpper()));
     }
   }];
+
+  let arguments = baseArgs;
+  // Check that the arguments end with the names of "baseArgs". Unnamed
+  // arguments never match.
+  defvar baseArgsStart = !sub(!size(arguments), !size(baseArgs));
+  assert !if(!lt(baseArgsStart, 0), 0,
+             !foldl(1, !range(!size(baseArgs)), ok, i,
+                    !and(ok, !if(!initialized(!getdagname(arguments,
+                                                 !add(baseArgsStart, i))),
+                                 !eq(!getdagname(arguments,
+                                                 !add(baseArgsStart, i)),
+                                     !getdagname(baseArgs, i)),
+                                 0)))),
+         "arguments of '" # opName # "' must end with baseArgs; set them "
+         "with `let prepend arguments`";
 }
 
 // Base class for LLVM intrinsic operations, should not be used directly. Places
