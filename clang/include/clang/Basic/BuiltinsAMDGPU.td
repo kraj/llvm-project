@@ -145,7 +145,8 @@ def __builtin_amdgcn_wave_id
   let Documentation = [DocABIWaveId];
 }
 
-def __builtin_amdgcn_dispatch_index : AMDGPUBuiltin<"unsigned int()", [Const]> {
+def __builtin_amdgcn_dispatch_index
+    : AMDGPUBuiltin<"unsigned int()", [Const], "architected-sgprs"> {
   let Documentation = [DocABIDispatchIndex];
 }
 
