@@ -4406,11 +4406,8 @@ bool GVNPassImpl::processFoldableTerminator(Instruction *TI) {
       continue;
 
     BasicBlock *DeadRoot = Succ;
-    if (Succ->getUniquePredecessor() != BB) {
+    if (Succ->getUniquePredecessor() != BB)
       DeadRoot = splitCriticalEdges(BB, Succ, /*MergeIdenticalEdges=*/true);
-      if (!DeadRoot)
-        continue;
-    }
     DeadRoots.push_back(DeadRoot);
   }
 
