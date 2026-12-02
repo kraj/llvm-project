@@ -233,7 +233,7 @@ template <> struct ScalarBitSetTraits<PROFILE_PF> {
     io.bitSetCase(value, "brstack", BinaryFunction::PF_BRANCH);
     // Enable "lbr" to be read and parsed in the same way as "brstack" but do
     // not allow it to be written out. This should be removed when "lbr" is
-    // deprecated and BOLT uses architecture independant terminology.
+    // deprecated and BOLT uses architecture independent terminology.
     if (!io.outputting())
       io.bitSetCase(value, "lbr", BinaryFunction::PF_BRANCH);
     io.bitSetCase(value, "sample", BinaryFunction::PF_BASIC);
