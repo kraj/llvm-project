@@ -34,3 +34,65 @@ merge:
 }
 
 declare void @clobber(ptr %p)
+
+define i32 @dead_pred_fully_redundant(ptr %p) {
+; CHECK-LABEL: @dead_pred_fully_redundant(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 true, label [[STORE:%.*]], label [[ENTRY_MERGE_CRIT_EDGE:%.*]]
+; CHECK:       entry.merge_crit_edge:
+; CHECK-NEXT:    br label [[MERGE:%.*]]
+; CHECK:       store:
+; CHECK-NEXT:    store i32 1, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    br label [[MERGE]]
+; CHECK:       merge:
+; CHECK-NEXT:    ret i32 1
+;
+entry:
+  br i1 true, label %store, label %merge
+
+store:
+  store i32 1, ptr %p
+  br label %merge
+
+merge:
+  %v = load i32, ptr %p
+  ret i32 %v
+}
+
+define i32 @dead_pred_single_live_insertion(i1 %c, ptr %p) {
+; CHECK-LABEL: @dead_pred_single_live_insertion(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 true, label [[IF:%.*]], label [[ENTRY_MERGE_CRIT_EDGE:%.*]]
+; CHECK:       entry.merge_crit_edge:
+; CHECK-NEXT:    br label [[MERGE:%.*]]
+; CHECK:       if:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[STORE:%.*]], label [[CALL:%.*]]
+; CHECK:       store:
+; CHECK-NEXT:    store i32 1, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    br label [[MERGE]]
+; CHECK:       call:
+; CHECK-NEXT:    call void @clobber(ptr [[P]])
+; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    br label [[MERGE]]
+; CHECK:       merge:
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ poison, [[ENTRY_MERGE_CRIT_EDGE]] ], [ [[V_PRE]], [[CALL]] ], [ 1, [[STORE]] ]
+; CHECK-NEXT:    ret i32 [[V]]
+;
+entry:
+  br i1 true, label %if, label %merge
+
+if:
+  br i1 %c, label %store, label %call
+
+store:
+  store i32 1, ptr %p
+  br label %merge
+
+call:
+  call void @clobber(ptr %p)
+  br label %merge
+
+merge:
+  %v = load i32, ptr %p
+  ret i32 %v
+}
