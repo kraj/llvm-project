@@ -24,6 +24,7 @@
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Type.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/Error.h"
@@ -34,6 +35,20 @@
 
 namespace llvm {
 namespace ir2vec {
+
+static cl::opt<unsigned> MaxArgIndex(
+    "max-arg-index",
+    cl::desc("Operands at index N or above share the relation ArgN in "
+             "generated triplets, so that rare instructions with many operands "
+             "do not introduce a long tail of relations (0 = no limit)"),
+    cl::init(0));
+
+/// Returns the relation of the operand at index \p ArgIndex.
+static unsigned getArgRelation(unsigned ArgIndex) {
+  if (MaxArgIndex)
+    ArgIndex = std::min<unsigned>(ArgIndex, MaxArgIndex);
+  return ArgRelation + ArgIndex;
+}
 
 Expected<std::shared_ptr<Vocabulary>> loadVocabulary(StringRef VocabPath) {
   auto VocabOrErr = Vocabulary::fromFile(VocabPath);
@@ -99,7 +114,7 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       unsigned ArgIndex = 0;
       for (const Use &U : I.operands()) {
         unsigned OperandID = Vocabulary::getIndex(*U.get());
-        unsigned RelationID = ArgRelation + ArgIndex;
+        unsigned RelationID = getArgRelation(ArgIndex);
         Result.Triplets.push_back({Opcode, OperandID, RelationID});
 
         LLVM_DEBUG({
@@ -115,7 +130,7 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       if (const auto *Cmp = dyn_cast<CmpInst>(&I)) {
         CmpInst::Predicate Pred = Cmp->getPredicate();
         Result.Triplets.push_back(
-            {Opcode, Vocabulary::getIndex(Pred), ArgRelation + ArgIndex});
+            {Opcode, Vocabulary::getIndex(Pred), getArgRelation(ArgIndex)});
         LLVM_DEBUG(dbgs() << Vocabulary::getVocabKeyForOpcode(Opcode + 1)
                           << '\t' << Vocabulary::getVocabKeyForPredicate(Pred)
                           << '\t' << "Arg" << ArgIndex << '\n');
@@ -123,7 +138,7 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       }
       // Only update MaxRelation if there were operands
       if (ArgIndex > 0)
-        MaxRelation = std::max(MaxRelation, ArgRelation + ArgIndex - 1);
+        MaxRelation = std::max(MaxRelation, getArgRelation(ArgIndex - 1));
       PrevOpcode = Opcode;
       HasPrevOpcode = true;
     }
