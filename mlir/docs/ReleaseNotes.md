@@ -12,6 +12,16 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ### CMake generated-header dependencies
 
+Libraries no longer implicitly depend on
+`mlir-headers`. A downstream library that relied
+on this ordering without listing its own generator can intermittently fail
+on a clean parallel build with `Foo.h.inc: No such file or directory`.
+
+An out-of-tree library can keep `DEPENDS mlir-headers` while migrating.
+Link the library that owns a header, list your own generators in `DEPENDS`,
+and use `"$<COMPILE_ONLY:Lib>"` in `LINK_LIBS` for another library's headers
+that are used without linking its implementation.
+
 `mlir_target_link_libraries` no longer links `obj.<target>`, so compile
 definitions and options of its listed targets no longer reach the object
 library. MLIR's own installed headers are already present after installation.
@@ -19,6 +29,10 @@ library. MLIR's own installed headers are already present after installation.
 For a library without an `obj.<target>`, add compile-only links through
 `LINK_LIBS`, or call `llvm_add_generated_header_bridge(<library>)` after
 adding one with raw `target_link_libraries`.
+
+After a full build, run `ninja -t missingdeps` to find missing generated-file
+dependencies. See [CMake Infrastructure](CMakeInfrastructure.md) for the
+complete rules.
 
 ### Context Locking Without Parallel Execution
 
