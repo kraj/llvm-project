@@ -26,6 +26,7 @@
 # RUN: %{build} obj.PlainConversion
 # RUN: %{build} obj.PlainExtension
 # RUN: %{build} obj.PlainTranslation
+# RUN: %{build} PlainExample
 # RUN: grep TRANSITIVE_COMPILE_PROPERTIES %t/build/exports.cmake
 # RUN: grep 'MLIR_AGGREGATE_DEP_LIBS_IMPORTED "PlainLibrary' %t/build/exports.cmake
 # RUN: not grep %{leaks} %t/build/exports.cmake
@@ -87,6 +88,7 @@ add_mlir_library(MetadataConsumer PARTIAL_SOURCES_INTENDED embedded.cpp
 # Libraries no longer wait for the aggregate header targets.
 add_custom_target(AggregateOnlyGen COMMAND ${CMAKE_COMMAND} -E false)
 add_dependencies(mlir-headers AggregateOnlyGen)
+add_dependencies(mlir-generic-headers AggregateOnlyGen)
 add_mlir_dialect_library(PlainDialect PARTIAL_SOURCES_INTENDED empty.cpp
   DISABLE_INSTALL STANDALONE)
 foreach(kind conversion extension translation)
@@ -96,6 +98,8 @@ foreach(kind conversion extension translation)
   cmake_language(CALL add_mlir_${kind}_library Plain${initial}${rest}
     PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL STANDALONE)
 endforeach()
+add_mlir_example_library(PlainExample PARTIAL_SOURCES_INTENDED empty.cpp
+  DISABLE_INSTALL)
 # mlir_target_link_libraries must not link the object library itself.
 get_target_property(obj_links obj.PostHocConsumer LINK_LIBRARIES)
 if(obj_links)
