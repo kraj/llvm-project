@@ -17,9 +17,6 @@ add_flang_library(FIRTestAnalysis
   FIRAnalysis
   MLIRTestAnalysis
 
-  MLIR_DEPS
-  ${dialect_libs}
-
   MLIR_LIBS
   ${dialect_libs}
   MLIRFuncDialect

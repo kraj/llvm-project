@@ -54,6 +54,9 @@ add_flang_tablegen_target(CUDAKernelOpInterfaceIncGen)
 set(LLVM_TARGET_DEFINITIONS CanonicalizationPatterns.td)
 mlir_tablegen(CanonicalizationPatterns.inc -gen-rewriters)
 add_flang_tablegen_target(CanonicalizationPatternsIncGen)
+# These patterns are included only by FIRDialect's sources.
+set_property(TARGET CanonicalizationPatternsIncGen
+  PROPERTY LLVM_GENERATED_HEADER_TARGET FALSE)
 
 add_custom_target(flang-doc)
 set_target_properties(flang-doc PROPERTIES FOLDER "Flang/Docs")

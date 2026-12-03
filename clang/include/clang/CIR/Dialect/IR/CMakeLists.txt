@@ -23,14 +23,24 @@ mlir_tablegen(CIROpsAttributes.h.inc -gen-attrdef-decls)
 mlir_tablegen(CIROpsAttributes.cpp.inc -gen-attrdef-defs)
 add_public_tablegen_target(MLIRCIREnumsGen)
 
-# CIR dialect bytecode reader/writer tables.
-set(LLVM_TARGET_DEFINITIONS CIRDialectBytecode.td)
-mlir_tablegen(CIRDialectBytecode.cpp.inc -gen-bytecode -bytecode-dialect="CIR")
-add_public_tablegen_target(MLIRCIRDialectBytecodeIncGen)
+# Keep source-only generators out of TABLEGEN_OUTPUT and LLVM_COMMON_DEPENDS
+# inherited by subsequent public header generators.
+block()
+  # CIR dialect bytecode reader/writer tables, used only by MLIRCIR.
+  set(LLVM_TARGET_DEFINITIONS CIRDialectBytecode.td)
+  mlir_tablegen(CIRDialectBytecode.cpp.inc -gen-bytecode -bytecode-dialect="CIR")
+  add_public_tablegen_target(MLIRCIRDialectBytecodeIncGen)
+  set_property(TARGET MLIRCIRDialectBytecodeIncGen
+    PROPERTY LLVM_GENERATED_HEADER_TARGET FALSE)
+endblock()
 
+# Define CIRLowering separately to keep it out of clang-tablegen-targets.
+# Only the transform and lowering libraries need these source-only tables.
 clang_tablegen(CIRLowering.inc -gen-cir-lowering
-               SOURCE CIROps.td
-               TARGET CIRLowering)
+               SOURCE CIROps.td)
+add_custom_target(CIRLowering
+  DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/CIRLowering.inc)
+set_target_properties(CIRLowering PROPERTIES FOLDER "Clang/Tablegenning")
 
 set(LLVM_TARGET_DEFINITIONS CIRTypeConstraints.td)
 mlir_tablegen(CIRTypeConstraints.h.inc -gen-type-constraint-decls)

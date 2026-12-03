@@ -17,14 +17,10 @@ set(link_libs
   clangRewriteFrontend
   )
 
-set(deps)
-
+set(cir_link_libs)
 if(CLANG_ENABLE_CIR)
-  list(APPEND deps
-    MLIRCIRPassIncGen
-    mlir-headers
-    )
-  list(APPEND link_libs
+  set(cir_link_libs
+    PRIVATE
     clangCIRFrontendAction
     MLIRCIRTransforms
     MLIRIR
@@ -46,10 +42,10 @@ add_clang_library(clangFrontendTool
 
   DEPENDS
   ClangDriverOptions
-  ${deps}
 
   LINK_LIBS
   ${link_libs}
+  ${cir_link_libs}
   )
 
 if(CLANG_ENABLE_CIR)

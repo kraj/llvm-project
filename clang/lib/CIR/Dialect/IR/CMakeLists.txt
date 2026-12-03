@@ -13,6 +13,9 @@ foreach(index RANGE ${CIR_LAST_SHARD_INDEX})
     -op-shard-index=${index})
 endforeach()
 add_public_tablegen_target(MLIRCIROpsShardGen)
+# Source shards are private to this library's compilation.
+set_property(TARGET MLIRCIROpsShardGen
+  PROPERTY LLVM_GENERATED_HEADER_TARGET FALSE)
 
 add_clang_library(MLIRCIR
   CIRAttrs.cpp
@@ -28,7 +31,8 @@ add_clang_library(MLIRCIR
   MLIRCIROpsShardGen
   MLIRCIRDialectBytecodeIncGen
   MLIRCIREnumsGen
-  mlir-headers
+  MLIRCIROpsIncGen
+  MLIRCIRTypeConstraintsIncGen
 
   LINK_COMPONENTS
   TargetParser
