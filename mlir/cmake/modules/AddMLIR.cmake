@@ -425,12 +425,25 @@ function(add_mlir_library name)
     get_mlir_filtered_link_libraries(NEW_LINK_LIBRARIES ${CURRENT_LINK_LIBRARIES})
     set_target_properties(${name} PROPERTIES LINK_LIBRARIES "${NEW_LINK_LIBRARIES}")
     list(APPEND AGGREGATE_DEPS ${NEW_LINK_LIBRARIES})
+    # Custom export properties cannot contain generator expressions. Header
+    # generators were wrapped by llvm_add_library for local use only; omit
+    # those items from the imported aggregation metadata as well.
+    set(IMPORTED_LINK_LIBRARIES ${CURRENT_LINK_LIBRARIES})
+    foreach(link_lib IN LISTS ARG_LINK_LIBS)
+      if(TARGET "${link_lib}")
+        get_target_property(is_header_generator "${link_lib}" LLVM_GENERATED_HEADER_TARGET)
+        if(is_header_generator)
+          list(REMOVE_ITEM IMPORTED_LINK_LIBRARIES
+            "$<BUILD_LOCAL_INTERFACE:${link_lib}>")
+        endif()
+      endif()
+    endforeach()
     set_target_properties(${name} PROPERTIES
       EXPORT_PROPERTIES "MLIR_AGGREGATE_OBJECT_LIB_IMPORTED;MLIR_AGGREGATE_DEP_LIBS_IMPORTED"
       MLIR_AGGREGATE_OBJECTS "${AGGREGATE_OBJECTS}"
       MLIR_AGGREGATE_DEPS "${AGGREGATE_DEPS}"
       MLIR_AGGREGATE_OBJECT_LIB_IMPORTED "${AGGREGATE_OBJECT_LIB}"
-      MLIR_AGGREGATE_DEP_LIBS_IMPORTED "${CURRENT_LINK_LIBRARIES}"
+      MLIR_AGGREGATE_DEP_LIBS_IMPORTED "${IMPORTED_LINK_LIBRARIES}"
     )
 
     # In order for out-of-tree projects to build aggregates of this library,
@@ -580,6 +593,8 @@ function(add_mlir_aggregate name)
     ${ARG_PUBLIC_LIBS}
   )
   target_sources(${name} PRIVATE ${_objects})
+  set_property(TARGET ${name} PROPERTY INTERFACE_LLVM_GENERATED_HEADERS
+    "$<BUILD_LOCAL_INTERFACE:$<TARGET_PROPERTY:${name},LLVM_GENERATED_HEADERS>>")
 
   # Linux defaults to allowing undefined symbols in shared libraries whereas
   # many other platforms are more strict. We want these libraries to be
@@ -743,10 +758,9 @@ endfunction(mlir_check_all_link_libraries)
 # part of the dylib (like test libraries), target_link_libraries() should be
 # used.
 function(mlir_target_link_libraries target type)
-  if (TARGET obj.${target})
-    target_link_libraries(obj.${target} ${type} ${ARGN})
-  endif()
-
+  # The logical library's header closure also covers links added here.
+  # Linking providers into obj.${target} would build their objects and can
+  # introduce strong cycles or duplicate objects with the monolithic dylib.
   if (MLIR_LINK_MLIR_DYLIB)
     target_link_libraries(${target} ${type} MLIR)
   else()

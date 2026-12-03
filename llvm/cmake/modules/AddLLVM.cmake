@@ -682,6 +682,21 @@ function(llvm_add_library name)
     "OUTPUT_NAME;PLUGIN_TOOL;ENTITLEMENTS;BUNDLE_PATH;FILE_DESCRIPTION"
     "ADDITIONAL_HEADERS;PRECOMPILE_HEADERS;DEPENDS;LINK_COMPONENTS;LINK_LIBS;OBJLIBS"
     ${ARGN})
+  # Header generators are build-local link dependencies, never export inputs.
+  set(link_libs)
+  set(header_generator_links)
+  foreach(link_lib IN LISTS ARG_LINK_LIBS)
+    if(TARGET "${link_lib}")
+      get_target_property(is_header_generator "${link_lib}" LLVM_GENERATED_HEADER_TARGET)
+      if(is_header_generator)
+        set(link_lib "$<BUILD_LOCAL_INTERFACE:${link_lib}>")
+        list(APPEND header_generator_links "${link_lib}")
+      endif()
+    endif()
+    list(APPEND link_libs "${link_lib}")
+  endforeach()
+  set(ARG_LINK_LIBS "${link_libs}")
+
   list(APPEND LLVM_COMMON_DEPENDS ${ARG_DEPENDS})
   list(APPEND LLVM_LINK_COMPONENTS ${ARG_LINK_COMPONENTS})
   if(ARG_ADDITIONAL_HEADERS)
@@ -757,26 +772,6 @@ function(llvm_add_library name)
     if(ARG_DEPENDS)
       add_dependencies(${obj_name} ${ARG_DEPENDS})
     endif()
-    # Treat link libraries like PUBLIC dependencies.  LINK_LIBS might
-    # result in generating header files.  Add a dependendency so that
-    # the generated header is created before this object library.
-    if(ARG_LINK_LIBS)
-      cmake_parse_arguments(LINK_LIBS_ARG
-        ""
-        ""
-        "PUBLIC;PRIVATE"
-        ${ARG_LINK_LIBS})
-      foreach(link_lib ${LINK_LIBS_ARG_PUBLIC})
-        if(LLVM_PTHREAD_LIB)
-          # Can't specify a dependence on -lpthread
-          if(NOT ${link_lib} STREQUAL ${LLVM_PTHREAD_LIB})
-            add_dependencies(${obj_name} ${link_lib})
-          endif()
-        else()
-          add_dependencies(${obj_name} ${link_lib})
-        endif()
-      endforeach()
-    endif()
   endif()
 
   if(ARG_SHARED AND ARG_STATIC)
@@ -812,6 +807,22 @@ function(llvm_add_library name)
     add_library(${name} STATIC ${ALL_FILES})
   endif()
   set_target_properties(${name} PROPERTIES FOLDER "${subproject_title}/Libraries")
+
+  # Let CMake follow compile usage requirements, including aliases and links
+  # added after this function returns. Defer the generator filter so DEPENDS
+  # can name targets that are declared later.
+  set(generated_headers)
+  foreach(dep IN LISTS ARG_DEPENDS)
+    list(APPEND generated_headers
+      "$<$<TARGET_EXISTS:${dep}>:$<$<BOOL:$<TARGET_PROPERTY:${dep},LLVM_GENERATED_HEADER_TARGET>>:${dep}>>")
+  endforeach()
+  set(header_targets ${name})
+  if(name_static)
+    list(APPEND header_targets ${name_static})
+  endif()
+  set_target_properties(${header_targets} PROPERTIES
+    TRANSITIVE_COMPILE_PROPERTIES LLVM_GENERATED_HEADERS
+    INTERFACE_LLVM_GENERATED_HEADERS "$<BUILD_LOCAL_INTERFACE:${generated_headers}>")
 
   # Set the ABI definitions and mode for the library.
   llvm_update_abi_definitions(${name} ${ARGN})
@@ -997,6 +1008,30 @@ function(llvm_add_library name)
       ${lib_deps}
       ${llvm_libs}
       )
+
+  # A static library forwards PRIVATE links through LINK_ONLY. Header-only
+  # generators have no link artifact to forward; removing those entries also
+  # avoids leaving empty LINK_ONLY expressions in exported interfaces.
+  foreach(header_target IN LISTS header_targets)
+    get_target_property(interface_links ${header_target} INTERFACE_LINK_LIBRARIES)
+    if(interface_links)
+      foreach(header_generator IN LISTS header_generator_links)
+        list(REMOVE_ITEM interface_links "$<LINK_ONLY:${header_generator}>")
+      endforeach()
+      set_property(TARGET ${header_target} PROPERTY
+        INTERFACE_LINK_LIBRARIES "${interface_links}")
+    endif()
+  endforeach()
+
+  if(obj_name AND NOT ARG_OBJLIBS)
+    # Links live on the logical library; querying the object library would
+    # miss its providers. Wait for headers without building provider objects.
+    add_custom_target(${obj_name}.headers
+      DEPENDS "$<TARGET_PROPERTY:${name},LLVM_GENERATED_HEADERS>")
+    set_target_properties(${obj_name}.headers PROPERTIES
+      FOLDER "${subproject_title}/Tablegenning")
+    add_dependencies(${obj_name} ${obj_name}.headers)
+  endif()
 
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${name} ${LLVM_COMMON_DEPENDS})

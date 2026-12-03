@@ -45,6 +45,14 @@ if(LLVM_BUILD_LLVM_DYLIB)
     ${mlir_llvm_link_components}
   )
   target_link_libraries(MLIR PRIVATE ${LLVM_PTHREAD_LIB})
+  # The embedded objects do not contribute link interfaces themselves.
+  foreach(lib IN LISTS mlir_libs)
+    set_property(TARGET MLIR APPEND PROPERTY LLVM_GENERATED_HEADERS
+      "$<TARGET_PROPERTY:${lib},LLVM_GENERATED_HEADERS>"
+      "$<TARGET_PROPERTY:${lib},INTERFACE_LLVM_GENERATED_HEADERS>")
+  endforeach()
+  set_property(TARGET MLIR PROPERTY INTERFACE_LLVM_GENERATED_HEADERS
+    "$<BUILD_LOCAL_INTERFACE:$<TARGET_PROPERTY:MLIR,LLVM_GENERATED_HEADERS>>")
 endif()
 
 #message("Libraries included in libMLIR.so: ${mlir_libs}")

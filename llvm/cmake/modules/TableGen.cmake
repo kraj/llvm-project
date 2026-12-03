@@ -186,8 +186,11 @@ function(add_public_tablegen_target target)
   if(NOT TABLEGEN_OUTPUT)
     message(FATAL_ERROR "Requires tablegen_internal() definitions as TABLEGEN_OUTPUT.")
   endif()
-  add_custom_target(${target}
-    DEPENDS ${TABLEGEN_OUTPUT})
+  add_library(${target} INTERFACE)
+  target_sources(${target} PRIVATE ${TABLEGEN_OUTPUT})
+  set_target_properties(${target} PROPERTIES
+    LLVM_GENERATED_HEADER_TARGET TRUE
+    INTERFACE_LLVM_GENERATED_HEADERS "$<BUILD_LOCAL_INTERFACE:${target}>")
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${target} ${LLVM_COMMON_DEPENDS})
   endif()

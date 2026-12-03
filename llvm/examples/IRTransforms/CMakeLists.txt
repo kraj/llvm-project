@@ -11,6 +11,7 @@ if (NOT WIN32 AND NOT CYGWIN)
     SimplifyCFG.cpp
     DEPENDS
     intrinsics_gen
+    LINK_LIBS PRIVATE analysis_gen vt_gen
     BUILDTREE_ONLY
     )
 

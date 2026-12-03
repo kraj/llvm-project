@@ -1,0 +1,187 @@
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: "%cmake_exe" -S %t/valid -B %t/valid-build -G "%cmake_generator" \
+# RUN:   -DMLIR_DIR=%mlir_cmake_dir -DCMAKE_C_COMPILER=%host_cc \
+# RUN:   -DCMAKE_CXX_COMPILER=%host_cxx 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=VALID
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.HeaderConsumer --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.LinkConsumer --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target SharedHeaderConsumer --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.PublicHeaderDownstream --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.PrivateHeaderDownstream --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.PostHocConsumer --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.CycleConsumer --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.PostHocInterfaceConsumer --parallel 4
+# RUN: "%cmake_exe" --build %t/valid-build --target clean
+# RUN: "%cmake_exe" --build %t/valid-build --target obj.AggregateConsumer --parallel 4
+# RUN: not grep -E "IncGen|[.]headers|BUILD_LOCAL_INTERFACE|LINK_ONLY:>" %t/valid-build/exports.cmake
+# RUN: not grep -E "IncGen|[.]headers|BUILD_LOCAL_INTERFACE|LINK_ONLY:>" %t/valid-build/CMakeFiles/Export/*/fixture.cmake
+# VALID: -- Generated header dependency checks passed
+
+#--- common.cmake
+find_package(MLIR REQUIRED CONFIG)
+list(APPEND CMAKE_MODULE_PATH "${MLIR_CMAKE_DIR}" "${LLVM_CMAKE_DIR}")
+include(TableGen)
+include(AddLLVM)
+include(AddMLIR)
+include(HandleLLVMOptions)
+set(LLVM_RUNTIME_OUTPUT_INTDIR ${CMAKE_BINARY_DIR}/bin)
+set(LLVM_LIBRARY_OUTPUT_INTDIR ${CMAKE_BINARY_DIR}/lib)
+
+foreach(target
+    Provider Base Conditional LinkOnly Disabled Plain InterfaceOnly
+    CycleA CycleB HeaderA HeaderB HeaderBase 3rdParty)
+  set(LLVM_COMMON_DEPENDS)
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/${target}.h.inc)
+  if(target MATCHES "^(Disabled|LinkOnly|InterfaceOnly)$")
+    set(command ${CMAKE_COMMAND} -E false)
+  else()
+    set(command ${CMAKE_COMMAND} -E touch ${output})
+  endif()
+  add_custom_command(OUTPUT ${output} COMMAND ${command})
+  set(TABLEGEN_OUTPUT ${output})
+  add_public_tablegen_target(${target}IncGen)
+endforeach()
+add_custom_target(SourceGenerator COMMAND ${CMAKE_COMMAND} -E false)
+# Keep the fixture libraries from inheriting all preceding TableGen targets.
+set(LLVM_COMMON_DEPENDS)
+
+#--- valid/CMakeLists.txt
+cmake_minimum_required(VERSION 3.31)
+project(HeaderDependencies LANGUAGES C CXX)
+include(../common.cmake)
+
+add_library(Imported UNKNOWN IMPORTED)
+set_target_properties(Imported PROPERTIES
+  IMPORTED_LOCATION /absolute/libimported.a)
+add_library(ImportedAlias ALIAS Imported)
+
+# Consumers precede providers to exercise deferred forward resolution.
+add_mlir_library(LinkConsumer PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL
+  LINK_LIBS PlainProvider /absolute/libunused.a -lpthread ImportedAlias
+  PRIVATE ProviderAlias "$<$<BOOL:0>:DisabledProvider>"
+  PUBLIC "$<$<BOOL:1>:ConditionalProvider>" "$<LINK_ONLY:LinkOnlyProvider>"
+    "$<$<BOOL:1>:3rdPartyProvider>"
+  INTERFACE InterfaceOnlyProvider)
+add_mlir_library(CycleConsumer PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL
+  LINK_LIBS PRIVATE CycleA)
+add_mlir_library(HeaderConsumer PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL
+  LINK_LIBS PRIVATE HeaderAIncGen HeaderBIncGen HeaderBaseIncGen
+    "$<$<BOOL:0>:DisabledIncGen>")
+add_mlir_library(PostHocConsumer PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL)
+add_mlir_library(PostHocInterfaceConsumer PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL)
+add_mlir_library(SharedHeaderConsumer PARTIAL_SOURCES_INTENDED empty.cpp SHARED STANDALONE DISABLE_INSTALL
+  LINK_LIBS PRIVATE HeaderAIncGen HeaderBIncGen HeaderBaseIncGen)
+add_mlir_library(PublicHeaderConsumer PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  LINK_LIBS PUBLIC HeaderAIncGen HeaderBIncGen HeaderBaseIncGen)
+add_mlir_library(PublicHeaderDownstream PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL
+  LINK_LIBS PRIVATE PublicHeaderConsumer)
+add_mlir_library(PrivateHeaderConsumer PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  LINK_LIBS PRIVATE DisabledIncGen)
+add_mlir_library(PrivateHeaderDownstream PARTIAL_SOURCES_INTENDED empty.cpp DISABLE_INSTALL
+  LINK_LIBS PRIVATE PrivateHeaderConsumer)
+target_include_directories(SharedHeaderConsumer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(SharedHeaderConsumer PRIVATE CHECK_HEADER_HEADERS)
+target_include_directories(obj.HeaderConsumer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(obj.HeaderConsumer PRIVATE CHECK_HEADER_HEADERS)
+target_include_directories(obj.LinkConsumer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(obj.LinkConsumer PRIVATE CHECK_LINK_HEADERS)
+target_include_directories(obj.PublicHeaderDownstream PRIVATE
+  ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(obj.PublicHeaderDownstream PRIVATE
+  CHECK_HEADER_HEADERS)
+
+add_mlir_library(Provider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS ProviderIncGen SourceGenerator
+  LINK_LIBS PUBLIC Base)
+add_library(ProviderAlias ALIAS Provider)
+add_mlir_library(Base PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL DEPENDS BaseIncGen)
+add_mlir_library(ConditionalProvider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS ConditionalIncGen)
+add_mlir_library(LinkOnlyProvider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS LinkOnlyIncGen)
+add_mlir_library(DisabledProvider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS DisabledIncGen)
+add_mlir_library(PlainProvider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS PlainIncGen)
+add_mlir_library(InterfaceOnlyProvider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS InterfaceOnlyIncGen)
+add_mlir_library(3rdPartyProvider PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS 3rdPartyIncGen)
+
+# Mutual static-library links must not become strong target cycles.
+add_mlir_library(CycleA PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS CycleAIncGen LINK_LIBS PRIVATE CycleB)
+add_mlir_library(CycleB PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS CycleBIncGen LINK_LIBS CycleA)
+
+# Generated-header interface targets use ordinary link visibility and do not
+# introduce link artifacts or strong cycles.
+add_mlir_library(HeaderA PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS HeaderAIncGen
+  LINK_LIBS PUBLIC HeaderBIncGen HeaderBase)
+add_library(HeaderAlias ALIAS HeaderA)
+add_mlir_library(HeaderB PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS HeaderBIncGen LINK_LIBS PRIVATE HeaderAIncGen)
+add_mlir_library(HeaderBase PARTIAL_SOURCES_INTENDED fail.cpp DISABLE_INSTALL
+  DEPENDS HeaderBaseIncGen)
+
+mlir_target_link_libraries(PostHocConsumer PRIVATE ProviderAlias
+  INTERFACE InterfaceOnlyProvider)
+mlir_target_link_libraries(PostHocInterfaceConsumer INTERFACE InterfaceOnlyProvider)
+target_include_directories(obj.PostHocConsumer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(obj.PostHocConsumer PRIVATE CHECK_POSTHOC_HEADERS)
+target_include_directories(obj.CycleConsumer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(obj.CycleConsumer PRIVATE CHECK_CYCLE_HEADERS)
+# Exercise aggregation metadata with a build-local generator link.
+add_mlir_public_c_api_library(CAPIProvider PARTIAL_SOURCES_INTENDED fail.cpp
+  DISABLE_INSTALL STANDALONE LINK_LIBS PUBLIC HeaderAIncGen)
+add_mlir_aggregate(Aggregate SHARED DISABLE_INSTALL STANDALONE
+  EMBED_LIBS CAPIProvider)
+add_mlir_library(AggregateConsumer PARTIAL_SOURCES_INTENDED empty.cpp
+  DISABLE_INSTALL STANDALONE LINK_LIBS PRIVATE Aggregate)
+target_include_directories(obj.AggregateConsumer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(obj.AggregateConsumer PRIVATE CHECK_AGGREGATE_HEADERS)
+export(TARGETS CAPIProvider Aggregate AggregateConsumer
+  FILE ${CMAKE_CURRENT_BINARY_DIR}/exports.cmake)
+install(TARGETS CAPIProvider Aggregate AggregateConsumer EXPORT fixture DESTINATION lib)
+install(EXPORT fixture DESTINATION lib/cmake)
+message(STATUS "Generated header dependency checks passed")
+
+#--- valid/empty.cpp
+#ifdef CHECK_HEADER_HEADERS
+#include "HeaderA.h.inc"
+#include "HeaderB.h.inc"
+#include "HeaderBase.h.inc"
+#endif
+#ifdef CHECK_LINK_HEADERS
+#include "Provider.h.inc"
+#include "Base.h.inc"
+#include "Conditional.h.inc"
+#include "Plain.h.inc"
+#include "3rdParty.h.inc"
+#endif
+#ifdef CHECK_POSTHOC_HEADERS
+#include "Provider.h.inc"
+#include "Base.h.inc"
+#endif
+#ifdef CHECK_AGGREGATE_HEADERS
+#include "HeaderA.h.inc"
+#endif
+#ifdef CHECK_CYCLE_HEADERS
+#include "CycleA.h.inc"
+#endif
+void empty() {}
+
+#--- valid/Provider.td
+// Only configuration is under test.
+
+#--- valid/fail.cpp
+#error Provider objects must not be compiled

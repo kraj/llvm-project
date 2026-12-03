@@ -6,6 +6,7 @@ if ((NOT WIN32 AND NOT CYGWIN) OR LLVM_BUILD_LLVM_DYLIB)
   unset(LLVM_LINK_COMPONENTS)
   add_llvm_library(InlineAdvisorPlugin MODULE BUILDTREE_ONLY
     InlineAdvisorPlugin.cpp
+    LINK_LIBS PRIVATE analysis_gen vt_gen
     )
   # Put PLUGIN next to the unit test executable.
   set_output_directory(InlineAdvisorPlugin
