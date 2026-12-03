@@ -1,8 +1,11 @@
 set(LLVM_OPTIONAL_SOURCES ByteCode.cpp)
 
-set(pdl_header_deps)
+set(pdl_header_targets)
 if(MLIR_ENABLE_PDL_IN_PATTERNMATCH)
-  list(APPEND pdl_header_deps MLIRPDLOpsIncGen MLIRPDLInterpOpsIncGen)
+  set(pdl_header_targets
+    MLIRConversionPassIncGen
+    MLIRPDLInterpOpsIncGen
+    MLIRPDLOpsIncGen)
 endif()
 
 add_mlir_library(MLIRRewrite
@@ -14,10 +17,12 @@ add_mlir_library(MLIRRewrite
 
   DEPENDS
   mlir-generic-headers
-  MLIRConversionPassIncGen
-  ${pdl_header_deps}
 
-  LINK_LIBS PUBLIC
+  # FrozenRewritePatternSet.cpp includes PDLInterp and PDL when enabled.
+  LINK_LIBS
+  PRIVATE
+  ${pdl_header_targets}
+  PUBLIC
   MLIRIR
   MLIRSideEffectInterfaces
   )
@@ -47,4 +52,3 @@ if(MLIR_ENABLE_PDL_IN_PATTERNMATCH)
     MLIRPDLToPDLInterp
     MLIRRewritePDL)
 endif()
-

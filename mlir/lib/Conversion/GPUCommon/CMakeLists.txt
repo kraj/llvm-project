@@ -21,7 +21,6 @@ add_mlir_conversion_library(MLIRGPUToGPURuntimeTransforms
   IndexIntrinsicsOpLowering.cpp
 
   DEPENDS
-  MLIRConversionPassIncGen
   intrinsics_gen
 
   LINK_COMPONENTS
@@ -30,7 +29,9 @@ add_mlir_conversion_library(MLIRGPUToGPURuntimeTransforms
   ${AMDGPU_LIBS}
   ${NVPTX_LIBS}
 
+  # AttrToSPIRVConverter.h exposes the generated SPIRV enum declarations.
   LINK_LIBS PUBLIC
+  MLIRSPIRVEnumsIncGen
   MLIRArithToLLVM
   MLIRAsyncToLLVM
   MLIRControlFlowToLLVM

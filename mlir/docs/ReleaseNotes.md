@@ -10,6 +10,16 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### CMake generated-header dependencies
+
+Libraries no longer implicitly depend on `mlir-headers`. TableGen `*IncGen`
+targets are now linkable `INTERFACE` libraries. Link the library that owns a
+header, list your own generators in `DEPENDS`, or list a header-only generator
+in `LINK_LIBS` with the appropriate visibility. Existing downstream users may
+keep an explicit `DEPENDS mlir-headers` while migrating. A generator linked
+with raw `target_link_libraries` on an exported target must be wrapped in
+`$<BUILD_LOCAL_INTERFACE:...>`.
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable

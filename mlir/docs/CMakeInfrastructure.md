@@ -69,9 +69,9 @@ The library that includes `FooPatterns.h.inc` then lists
 
 `mlir-generic-headers` collects dialect-independent public generation targets,
 and every MLIR library depends on it. `mlir-headers` also includes
-dialect-specific targets and is an implicit dependency of the dialect,
-conversion, extension, and translation library helpers. These conservative
-aggregates should not replace precise library dependencies in new code.
+dialect-specific targets and remains available for explicit compatibility
+dependencies. Libraries no longer depend on `mlir-headers` implicitly. Prefer
+precise library dependencies in new code.
 
 ### Dialects
 
