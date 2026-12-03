@@ -28,6 +28,8 @@ add_mlir_dialect_library(
   MLIRPtrOpsEnumsGen
 
   LINK_LIBS
+  PRIVATE
+  MLIRTransformsDialectInterfaceIncGen
   PUBLIC
   MLIRIR
   MLIRDataLayoutInterfaces

@@ -291,7 +291,6 @@ function(add_mlir_example_library name)
   list(APPEND ARG_LINK_COMPONENTS Support)
   _check_llvm_components_usage(${name} ${ARG_LINK_LIBS})
 
-  list(APPEND ARG_DEPENDS mlir-generic-headers)
 
   llvm_add_library(${name} ${LIBTYPE} ${ARG_UNPARSED_ARGUMENTS} ${srcs} DEPENDS ${ARG_DEPENDS} LINK_COMPONENTS ${ARG_LINK_COMPONENTS} LINK_LIBS ${ARG_LINK_LIBS})
   set_target_properties(${name} PROPERTIES FOLDER "MLIR/Examples")
@@ -383,7 +382,6 @@ function(add_mlir_library name)
   endif()
   _check_llvm_components_usage(${name} ${ARG_LINK_LIBS})
 
-  list(APPEND ARG_DEPENDS mlir-generic-headers)
   llvm_add_library(${name} ${LIBTYPE} ${ARG_UNPARSED_ARGUMENTS} ${srcs} DEPENDS ${ARG_DEPENDS} LINK_COMPONENTS ${ARG_LINK_COMPONENTS} LINK_LIBS ${ARG_LINK_LIBS})
 
   if(TARGET ${name})

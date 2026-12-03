@@ -12,7 +12,8 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ### CMake generated-header dependencies
 
-Libraries no longer implicitly depend on `mlir-headers`. TableGen `*IncGen`
+Libraries no longer implicitly depend on `mlir-headers` or
+`mlir-generic-headers`. This also applies to example libraries. TableGen `*IncGen`
 targets are now linkable `INTERFACE` libraries. Link the library that owns a
 header, list your own generators in `DEPENDS`, or list a header-only generator
 in `LINK_LIBS` with the appropriate visibility. Existing downstream users may

@@ -67,11 +67,10 @@ add_public_tablegen_target(MLIRFooPatternsIncGen)
 The library that includes `FooPatterns.h.inc` then lists
 `MLIRFooPatternsIncGen` in `DEPENDS`.
 
-`mlir-generic-headers` collects dialect-independent public generation targets,
-and every MLIR library depends on it. `mlir-headers` also includes
-dialect-specific targets and remains available for explicit compatibility
-dependencies. Libraries no longer depend on `mlir-headers` implicitly. Prefer
-precise library dependencies in new code.
+`mlir-generic-headers` collects dialect-independent public generation targets;
+`mlir-headers` also includes dialect-specific targets. Both remain available
+for explicit compatibility dependencies. Libraries depend on neither aggregate
+implicitly. Use precise library and generator dependencies in new code.
 
 ### Dialects
 

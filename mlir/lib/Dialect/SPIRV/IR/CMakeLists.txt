@@ -58,6 +58,7 @@ add_mlir_dialect_library(MLIRSPIRVDialect
   intrinsics_gen
 
   LINK_LIBS PUBLIC
+  MLIRAlignmentAttrInterfaceIncGen
   MLIRControlFlowInterfaces
   MLIRFunctionInterfaces
   MLIRInferTypeOpInterface

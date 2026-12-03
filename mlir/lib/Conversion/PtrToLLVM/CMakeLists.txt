@@ -7,7 +7,10 @@ add_mlir_conversion_library(MLIRPtrToLLVM
   LINK_COMPONENTS
   Core
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  MLIRConvertToLLVMInterfaceIncGen
+  PUBLIC
   MLIRPtrDialect
   MLIRLLVMCommonConversion
   MLIRLLVMDialect

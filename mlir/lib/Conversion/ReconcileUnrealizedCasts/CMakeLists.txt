@@ -7,6 +7,9 @@ add_mlir_conversion_library(MLIRReconcileUnrealizedCasts
   LINK_COMPONENTS
   Core
 
+  DEPENDS
+  MLIRConversionPassIncGen
+
   LINK_LIBS PUBLIC
   MLIRIR
   MLIRTransforms
