@@ -181,13 +181,14 @@ function(llvm_tablegen ofn)
   set(TABLEGEN_OUTPUT ${TABLEGEN_OUTPUT} PARENT_SCOPE)
 endfunction()
 
-# Creates a target for publicly exporting tablegen dependencies.
+# Creates a header-generation target that libraries can publish through DEPENDS.
 function(add_public_tablegen_target target)
   if(NOT TABLEGEN_OUTPUT)
     message(FATAL_ERROR "Requires tablegen_internal() definitions as TABLEGEN_OUTPUT.")
   endif()
   add_custom_target(${target}
     DEPENDS ${TABLEGEN_OUTPUT})
+  set_target_properties(${target} PROPERTIES LLVM_GENERATED_HEADER_TARGET TRUE)
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${target} ${LLVM_COMMON_DEPENDS})
   endif()

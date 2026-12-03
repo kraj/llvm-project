@@ -99,6 +99,11 @@ function(LLVMBuildResolveComponentsLink)
     if(llvm_libs)
       get_property(libtype TARGET ${llvm_component} PROPERTY LLVM_LIBTYPE)
       target_link_libraries(${llvm_component} ${libtype} ${llvm_libs})
+      if(libtype STREQUAL "PRIVATE")
+        # Shared components receive their demoted component links here.
+        llvm_republish_generated_headers(${llvm_component}
+          INTERFACES_ONLY ${llvm_libs})
+      endif()
     endif()
   endforeach()
 endfunction()
