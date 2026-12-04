@@ -54,9 +54,6 @@ STATISTIC(NumCombinedParamAccessesAfter,
           "Number of total param accesses after generateParamAccessSummary.");
 STATISTIC(NumCombinedDataFlowNodes,
           "Number of total nodes in combined index for dataflow processing.");
-STATISTIC(NumIndexCalleeUnhandled, "Number of index callee which are unhandled.");
-STATISTIC(NumIndexCalleeMultipleWeak, "Number of index callee non-unique weak.");
-STATISTIC(NumIndexCalleeMultipleExternal, "Number of index callee non-unique external.");
 
 
 namespace {
@@ -712,60 +709,6 @@ StackSafetyDataFlowAnalysis<CalleeTy>::run() {
   return Functions;
 }
 
-FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
-  if (!VI)
-    return nullptr;
-  auto SummaryList = VI.getSummaryList();
-  GlobalValueSummary* S = nullptr;
-  for (const auto& GVS : SummaryList) {
-    if (!GVS->isLive())
-      continue;
-    if (const AliasSummary *AS = dyn_cast<AliasSummary>(GVS.get()))
-      if (!AS->hasAliasee())
-        continue;
-    if (!isa<FunctionSummary>(GVS->getBaseObject()))
-      continue;
-    if (GlobalValue::isLocalLinkage(GVS->linkage())) {
-      if (GVS->modulePath() == ModuleId) {
-        S = GVS.get();
-        break;
-      }
-    } else if (GlobalValue::isExternalLinkage(GVS->linkage())) {
-      if (S) {
-        ++NumIndexCalleeMultipleExternal;
-        return nullptr;
-      }
-      S = GVS.get();
-    } else if (GlobalValue::isWeakLinkage(GVS->linkage())) {
-      if (S) {
-        ++NumIndexCalleeMultipleWeak;
-        return nullptr;
-      }
-      S = GVS.get();
-    } else if (GlobalValue::isAvailableExternallyLinkage(GVS->linkage()) ||
-               GlobalValue::isLinkOnceLinkage(GVS->linkage())) {
-      if (SummaryList.size() == 1)
-        S = GVS.get();
-      // According thinLTOResolvePrevailingGUID these are unlikely prevailing.
-    } else {
-      ++NumIndexCalleeUnhandled;
-    }
-  };
-  while (S) {
-    if (!S->isLive() || !S->isDSOLocal())
-      return nullptr;
-    if (FunctionSummary *FS = dyn_cast<FunctionSummary>(S))
-      return FS;
-    AliasSummary *AS = dyn_cast<AliasSummary>(S);
-    if (!AS || !AS->hasAliasee())
-      return nullptr;
-    S = AS->getBaseObject();
-    if (S == AS)
-      return nullptr;
-  }
-  return nullptr;
-}
-
 const Function *findCalleeInModule(const GlobalValue *GV) {
   while (GV) {
     // The parameter access ranges of the callee are only valid if we have the
@@ -788,7 +731,6 @@ const Function *findCalleeInModule(const GlobalValue *GV) {
 const ConstantRange *findParamAccess(const FunctionSummary &FS,
                                      uint32_t ParamNo) {
   assert(FS.isLive());
-  assert(FS.isDSOLocal());
   for (const auto &PS : FS.paramAccesses())
     if (ParamNo == PS.ParamNo)
       return &PS.Use;
@@ -812,8 +754,12 @@ void resolveAllCalls(UseInfo<GlobalValue> &Use,
     if (!Index)
       return Use.updateRange(FullSet);
     FunctionSummary *FS =
-        findCalleeFunctionSummary(Index->getValueInfo(C.first.Callee->getGUID()),
-                                  C.first.Callee->getParent()->getModuleIdentifier());
+        // IsPrevailing is not available here, but
+        // thinLTOResolvePrevailingInIndex should have already made
+        // non-prevailing weak definitions available_externally
+        Index->findPrevailingFunctionSummary(
+            C.first.Callee->getGUID(), /*IsPrevailing=*/nullptr,
+            C.first.Callee->getParent()->getModuleIdentifier());
     ++NumModuleCalleeLookupTotal;
     if (!FS) {
       ++NumModuleCalleeLookupFailed;
@@ -939,6 +885,13 @@ StackSafetyInfo::getParamAccesses(ModuleSummaryIndex &Index) const {
   // Implementation transforms internal representation of parameter information
   // into FunctionSummary format.
   std::vector<FunctionSummary::ParamAccess> ParamAccesses;
+  // How the parameters are accessed is only valid if this function is the one
+  // that executes. This may not hold, e.g. due to semantic interposition or
+  // certain attributes (see GlobalValue::mayBeDerefined). The users of the
+  // summary check the linkage.
+  if (F->isInterposable(/*CheckNoIPA=*/true, /*CheckLinkage=*/false) ||
+      F->hasFnAttribute(Attribute::NoBuiltin))
+    return ParamAccesses;
   for (const auto &KV : getInfo().Info.Params) {
     auto &PS = KV.second;
     // Parameter accessed by any or unknown offset, represented as FullSet by
@@ -1129,8 +1082,9 @@ bool llvm::needsParamAccessSummary(const Module &M) {
 }
 
 void llvm::generateParamAccessSummary(
-    const cl::LibraryOptionsContext *LibraryOptions,
-    ModuleSummaryIndex &Index) {
+    const cl::LibraryOptionsContext *LibraryOptions, ModuleSummaryIndex &Index,
+    function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+        IsPrevailing) {
   if (!Index.hasParamAccess())
     return;
   const ConstantRange FullSet(FunctionSummary::ParamAccess::RangeWidth, true);
@@ -1148,43 +1102,47 @@ void llvm::generateParamAccessSummary(
 
   std::map<const FunctionSummary *, FunctionInfo<FunctionSummary>> Functions;
 
-  // Convert the ModuleSummaryIndex to a FunctionMap
+  // Convert the ModuleSummaryIndex to a FunctionMap.
   for (auto &GVS : Index) {
     for (auto &GV : GVS.second.getSummaryList()) {
       FunctionSummary *FS = dyn_cast<FunctionSummary>(GV.get());
-      if (!FS || FS->paramAccesses().empty())
+      // Only prevailing definitions need to be analyzed
+      if (!FS || !FS->isLive() || FS->paramAccesses().empty() ||
+          Index.findPrevailingFunctionSummary(
+              Index.getValueInfo(GVS), IsPrevailing, FS->modulePath()) != FS)
         continue;
-      if (FS->isLive() && FS->isDSOLocal()) {
-        FunctionInfo<FunctionSummary> FI;
-        for (const auto &PS : FS->paramAccesses()) {
-          auto &US =
-              FI.Params
-                  .emplace(PS.ParamNo, FunctionSummary::ParamAccess::RangeWidth)
-                  .first->second;
-          US.Range = PS.Use;
-          for (const auto &Call : PS.Calls) {
-            assert(!Call.Offsets.isFullSet());
-            FunctionSummary *S =
-                findCalleeFunctionSummary(Call.Callee, FS->modulePath());
-            ++NumCombinedCalleeLookupTotal;
-            if (!S) {
-              ++NumCombinedCalleeLookupFailed;
-              US.Range = FullSet;
-              US.Calls.clear();
-              break;
-            }
-            US.Calls.emplace(CallInfo<FunctionSummary>(S, Call.ParamNo),
-                             Call.Offsets);
+      FunctionInfo<FunctionSummary> FI;
+      for (const auto &PS : FS->paramAccesses()) {
+        auto &US =
+            FI.Params
+                .emplace(PS.ParamNo, FunctionSummary::ParamAccess::RangeWidth)
+                .first->second;
+        US.Range = PS.Use;
+        for (const auto &Call : PS.Calls) {
+          assert(!Call.Offsets.isFullSet());
+          FunctionSummary *S = Index.findPrevailingFunctionSummary(
+              Call.Callee, IsPrevailing, FS->modulePath());
+          ++NumCombinedCalleeLookupTotal;
+          if (!S) {
+            ++NumCombinedCalleeLookupFailed;
+            US.Range = FullSet;
+            US.Calls.clear();
+            break;
           }
+          US.Calls.emplace(CallInfo<FunctionSummary>(S, Call.ParamNo),
+                           Call.Offsets);
         }
-        Functions.emplace(FS, std::move(FI));
       }
-      // Reset data for all summaries. Alive and DSO local will be set back from
-      // of data flow results below. Anything else will not be accessed
-      // by ThinLTO backend, so we can save on bitcode size.
-      FS->setParamAccesses({});
+      Functions.emplace(FS, std::move(FI));
     }
   }
+  // Reset data for all summaries. The ones analyzed above will be set back
+  // from of data flow results below. Anything else will not be accessed
+  // by ThinLTO backend, so we can save on bitcode size.
+  for (auto &GVS : Index)
+    for (auto &GV : GVS.second.getSummaryList())
+      if (FunctionSummary *FS = dyn_cast<FunctionSummary>(GV.get()))
+        FS->setParamAccesses({});
   NumCombinedDataFlowNodes += Functions.size();
   StackSafetyDataFlowAnalysis<FunctionSummary> SSDFA(
       FunctionSummary::ParamAccess::RangeWidth, std::move(Functions),
