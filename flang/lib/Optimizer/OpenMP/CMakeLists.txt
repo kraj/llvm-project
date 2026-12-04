@@ -14,6 +14,7 @@ add_flang_library(FlangOpenMPTransforms
 
   DEPENDS
   FIRDialect
+  FIROptTransformsPassIncGen
   HLFIROpsIncGen
   FlangOpenMPPassesIncGen
 

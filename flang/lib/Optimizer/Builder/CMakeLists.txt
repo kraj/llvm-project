@@ -40,6 +40,7 @@ add_flang_library(FIRBuilder
   TemporaryStorage.cpp
 
   DEPENDS
+  acc_gen
   CUFAttrs
   CUFDialect
   FIRDialect

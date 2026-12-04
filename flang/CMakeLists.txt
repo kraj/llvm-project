@@ -569,17 +569,30 @@ if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
     )
 endif()
 
-# Put ISO_Fortran_binding.h into the include files of the build area now
-# so that we can run tests before installing
-configure_file(
-  ${FLANG_SOURCE_DIR}/include/flang/ISO_Fortran_binding.h
-  ${HEADER_BINARY_DIR}/ISO_Fortran_binding.h COPYONLY)
-
+# Put ISO_Fortran_binding.h into the include files of the build area so that
+# we can run tests before installing.
 # llvm-test-suite explicitly searches for this header file
 # (`ISO_FORTRAN_C_HEADER`), cannot hide it in Clang's resource dir.
-configure_file(
-  ${FLANG_SOURCE_DIR}/include/flang/ISO_Fortran_binding.h
-  ${LLVM_RUNTIME_OUTPUT_INTDIR}/../include/flang/ISO_Fortran_binding.h COPYONLY)
+set(flang_binding_header ${FLANG_SOURCE_DIR}/include/flang/ISO_Fortran_binding.h)
+set(flang_binding_header_dirs
+  ${HEADER_BINARY_DIR}
+  ${LLVM_RUNTIME_OUTPUT_INTDIR}/../include/flang)
+set(flang_binding_header_outputs)
+foreach(header_dir IN LISTS flang_binding_header_dirs)
+  set(header ${header_dir}/ISO_Fortran_binding.h)
+  add_custom_command(OUTPUT ${header}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${header_dir}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${flang_binding_header} ${header}
+    DEPENDS ${flang_binding_header}
+    VERBATIM)
+  list(APPEND flang_binding_header_outputs ${header})
+endforeach()
+add_custom_target(flang-fortran-binding ALL DEPENDS ${flang_binding_header_outputs})
+set_target_properties(flang-fortran-binding PROPERTIES FOLDER "Flang/Meta")
+add_dependencies(flang-headers flang-fortran-binding)
+if(TARGET flang)
+  add_dependencies(flang flang-fortran-binding)
+endif()
 
 # And also install it into the install area
 get_clang_resource_dir(HEADER_INSTALL_DIR SUBDIR include)
