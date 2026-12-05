@@ -45,6 +45,7 @@ LLVMInitializeLoongArchTarget() {
   initializeLoongArchDAGToDAGISelLegacyPass(*PR);
   initializeLoongArchExpandAtomicPseudoLegacyPass(*PR);
   initializeLoongArchLateBranchOptLegacyPass(*PR);
+  initializeLoongArchFoldMemOffsetLegacyPass(*PR);
 }
 
 cl::opt<bool> EnableLoongArchDeadRegisterElimination(
@@ -223,6 +224,8 @@ void LoongArchPassConfig::addPreEmitPass2() {
 }
 
 void LoongArchPassConfig::addMachineSSAOptimization() {
+  addPass(createLoongArchFoldMemOffsetLegacyPass());
+
   TargetPassConfig::addMachineSSAOptimization();
 
   if (TM->getTargetTriple().isLoongArch64()) {
