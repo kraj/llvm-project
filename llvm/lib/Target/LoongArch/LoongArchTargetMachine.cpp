@@ -46,6 +46,7 @@ LLVMInitializeLoongArchTarget() {
   initializeLoongArchExpandAtomicPseudoLegacyPass(*PR);
   initializeLoongArchLateBranchOptLegacyPass(*PR);
   initializeLoongArchFoldMemOffsetLegacyPass(*PR);
+  initializeLoongArchPostRAFoldLoadOffsetLegacyPass(*PR);
 }
 
 cl::opt<bool> EnableLoongArchDeadRegisterElimination(
@@ -211,7 +212,11 @@ LoongArchTargetMachine::getTargetTransformInfo(const Function &F) const {
   return TargetTransformInfo(std::make_unique<LoongArchTTIImpl>(this, F));
 }
 
-void LoongArchPassConfig::addPreEmitPass() { addPass(&BranchRelaxationPassID); }
+void LoongArchPassConfig::addPreEmitPass() {
+  if (TM->getOptLevel() != CodeGenOptLevel::None)
+    addPass(createLoongArchPostRAFoldLoadOffsetLegacyPass());
+  addPass(&BranchRelaxationPassID);
+}
 
 void LoongArchPassConfig::addPreEmitPass2() {
   addPass(createLoongArchExpandPseudoLegacyPass());
