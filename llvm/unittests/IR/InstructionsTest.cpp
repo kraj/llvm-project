@@ -2013,6 +2013,21 @@ TEST(InstructionsTest, AtomicSyncscope) {
   LLVMDisposeBuilder(Builder);
 }
 
+TEST(InstructionsTest, NormalizedPredicate) {
+  for (auto Preds : {CmpInst::ICmpPredicates(), CmpInst::FCmpPredicates()}) {
+    for (auto Pred : Preds) {
+      auto Swapped = CmpInst::getSwappedPredicate(Pred);
+      auto Inverse = CmpInst::getInversePredicate(Pred);
+      auto Normalized = CmpInst::getNormalizedPredicate(Pred);
+      EXPECT_TRUE(is_contained(
+          {Pred, Swapped, Inverse, CmpInst::getSwappedPredicate(Inverse)},
+          Normalized));
+      EXPECT_EQ(Normalized, CmpInst::getNormalizedPredicate(Swapped));
+      EXPECT_EQ(Normalized, CmpInst::getNormalizedPredicate(Inverse));
+    }
+  }
+}
+
 TEST(InstructionsTest, CmpPredicate) {
   CmpPredicate P0(CmpInst::ICMP_ULE, false), P1(CmpInst::ICMP_ULE, true),
       P2(CmpInst::ICMP_SLE, false), P3(CmpInst::ICMP_SLT, false);
