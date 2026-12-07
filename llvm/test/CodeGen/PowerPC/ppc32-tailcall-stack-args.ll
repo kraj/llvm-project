@@ -31,9 +31,9 @@ define fastcc i32 @pass_i32(i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5
 ; BURR-NEXT:    stwu 1, -16(1)
 ; BURR-NEXT:    stw 31, 12(1)
 ; BURR-NEXT:    mr 31, 1
-; BURR-NEXT:    lwz 11, 20(31)
-; BURR-NEXT:    stw 11, 24(31)
 ; BURR-NEXT:    lwz 11, 24(31)
+; BURR-NEXT:    lwz 12, 20(31)
+; BURR-NEXT:    stw 12, 24(31)
 ; BURR-NEXT:    stw 11, 28(31)
 ; BURR-NEXT:    addi 31, 31, 20
 ; BURR-NEXT:    lwz 0, -4(31)
@@ -67,9 +67,9 @@ define fastcc i32 @pass_i1_signext_to_zeroext(i32 %a0, i32 %a1, i32 %a2, i32 %a3
 ; BURR-NEXT:    stwu 1, -16(1)
 ; BURR-NEXT:    stw 31, 12(1)
 ; BURR-NEXT:    mr 31, 1
-; BURR-NEXT:    lwz 11, 20(31)
-; BURR-NEXT:    stw 11, 24(31)
 ; BURR-NEXT:    lbz 11, 27(31)
+; BURR-NEXT:    lwz 12, 20(31)
+; BURR-NEXT:    stw 12, 24(31)
 ; BURR-NEXT:    stw 11, 28(31)
 ; BURR-NEXT:    addi 31, 31, 20
 ; BURR-NEXT:    lwz 0, -4(31)
@@ -103,9 +103,9 @@ define fastcc i32 @swap_stack_args(i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, 
 ; BURR-NEXT:    stwu 1, -32(1)
 ; BURR-NEXT:    stw 31, 28(1)
 ; BURR-NEXT:    mr 31, 1
-; BURR-NEXT:    lwz 11, 40(31)
-; BURR-NEXT:    stw 11, 44(31)
 ; BURR-NEXT:    lwz 11, 44(31)
+; BURR-NEXT:    lwz 12, 40(31)
+; BURR-NEXT:    stw 12, 44(31)
 ; BURR-NEXT:    stw 11, 40(31)
 ; BURR-NEXT:    addi 31, 31, 32
 ; BURR-NEXT:    lwz 0, -4(31)
