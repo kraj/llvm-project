@@ -14,30 +14,29 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0
 ; CHECK-NEXT:    ds_or_b32 v0, v0
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s0
+; CHECK-NEXT:    s_mov_b32 exec_lo, s0
 ; CHECK-NEXT:    s_getreg_b32 s19, hwreg(HW_REG_IB_STS2, 21, 4)
 ; CHECK-NEXT:    s_mov_b32 s0, 0xffff0000
 ; CHECK-NEXT:    s_cmp_eq_u32 s19, 15
-; CHECK-NEXT:    s_wait_dscnt 0x0
-; CHECK-NEXT:    s_cselect_b32 s6, s0, 0xffff7fff
-; CHECK-NEXT:    s_clause 0x2
+; CHECK-NEXT:    s_load_b32 s6, s[4:5], 0x8 nv
+; CHECK-NEXT:    s_cselect_b32 s7, s0, 0xffff7fff
+; CHECK-NEXT:    s_clause 0x1
 ; CHECK-NEXT:    s_load_b256 s[8:15], s[4:5], 0x20 nv
 ; CHECK-NEXT:    s_load_b128 s[0:3], s[4:5], 0x40 nv
-; CHECK-NEXT:    s_load_b32 s7, s[4:5], 0x8 nv
+; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    s_and_b32 s16, s6, s8
+; CHECK-NEXT:    v_mov_b32_e32 v4, s6
 ; CHECK-NEXT:    s_and_b32 s6, s8, 0xffff
-; CHECK-NEXT:    s_mov_b32 s21, s9
+; CHECK-NEXT:    s_and_b32 s7, s7, s8
 ; CHECK-NEXT:    s_cmp_eq_u32 s6, 0xffff
+; CHECK-NEXT:    s_mov_b32 s21, s9
 ; CHECK-NEXT:    s_mov_b32 s22, s10
-; CHECK-NEXT:    s_cselect_b32 s20, s16, s8
+; CHECK-NEXT:    s_cselect_b32 s20, s7, s8
 ; CHECK-NEXT:    s_mov_b32 s23, s11
 ; CHECK-NEXT:    s_mov_b32 s24, s12
 ; CHECK-NEXT:    s_mov_b32 s25, s13
 ; CHECK-NEXT:    s_mov_b32 s26, s14
 ; CHECK-NEXT:    s_mov_b32 s27, s15
-; CHECK-NEXT:    v_mov_b32_e32 v4, s7
 ; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[20:27]
 ; CHECK-NEXT:    v_nop
 ; CHECK-NEXT:    s_barrier_signal -1
@@ -67,8 +66,7 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_mov_b32 exec_lo, 63
 ; CHECK-NEXT:    v_mov_b32_e32 v24, 0
 ; CHECK-NEXT:    ds_or_b32 v24, v24
-; CHECK-NEXT:    s_mov_b32 exec_lo, 0
-; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s24
+; CHECK-NEXT:    s_mov_b32 exec_lo, s24
 ; CHECK-NEXT:    s_cmp_eq_u32 s19, 15
 ; CHECK-NEXT:    s_mov_b32 s19, 0xffff0000
 ; CHECK-NEXT:    s_load_b64 s[4:5], s[4:5], 0x0 nv
