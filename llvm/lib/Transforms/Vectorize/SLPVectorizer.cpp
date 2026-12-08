@@ -2840,6 +2840,9 @@ private:
   static std::pair<CmpInst::Predicate, Constant *>
   getBitTestCompare(const TreeEntry &TE, Type *EltTy);
 
+  /// Whether the root and its OR reduction users permit a scalar mask bitcast.
+  bool isSelectOfBitsRoot(const TreeEntry &TE) const;
+
   /// Checks if the tree is reduction or of bit selects, like select %cmp, <1,
   /// 2, 4, 8, ..>, zeroinitializer, which can be reduced just to a bitcast %cmp
   /// to in.
@@ -13010,6 +13013,25 @@ alignSelectOperands(ArrayRef<Value *> VL,
   return Alignment;
 }
 
+/// A select of the successive bit positions against zero packs its condition
+/// as the bits of an OR reduction.
+static bool hasSelectOfBitsOperands(ArrayRef<Value *> TrueVals,
+                                    ArrayRef<Value *> FalseVals,
+                                    bool AllowReordering) {
+  if (!TrueVals.front()->getType()->isIntegerTy() ||
+      !all_of(FalseVals, [](Value *V) { return match(V, m_ZeroInt()); }))
+    return false;
+  uint64_t Bits = 0;
+  for (auto [Lane, V] : enumerate(TrueVals)) {
+    uint64_t Bit;
+    if (!match(V, m_ConstantInt(Bit)) || !isPowerOf2_64(Bit) ||
+        (!AllowReordering && Log2_64(Bit) != Lane))
+      return false;
+    Bits |= Bit;
+  }
+  return static_cast<unsigned>(llvm::countr_one(Bits)) == TrueVals.size();
+}
+
 void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
                            const EdgeInfo &UserTreeIdx,
                            unsigned InterleaveFactor) {
@@ -13785,7 +13807,12 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
           ReassocScalars.clear();
         }
       }
-      if (isa<SelectInst>(VL0) && !TE->hasCopyableElements()) {
+      // Keep the original mask when it already selects the bits of the OR
+      // reduction. The tree can still reorder them into bit-position order.
+      if (isa<SelectInst>(VL0) && !TE->hasCopyableElements() &&
+          !(isSelectOfBitsRoot(*TE) &&
+            hasSelectOfBitsOperands(Operands[1], Operands[2],
+                                    /*AllowReordering=*/true))) {
         if (auto Alignment = alignSelectOperands(VL, Operands, *TTI, CostKind))
           TE->SelectAlignment =
               std::make_unique<SelectOperandAlignment>(std::move(*Alignment));
@@ -15340,21 +15367,19 @@ BoUpSLP::getBitTestCompare(const TreeEntry &TE, Type *EltTy) {
           ConstantVector::get(Consts)};
 }
 
+bool BoUpSLP::isSelectOfBitsRoot(const TreeEntry &TE) const {
+  return TE.Idx == 0 && Candidate.isReductionTree() && !DL->isBigEndian() &&
+         TE.isInOrder() &&
+         all_of(TE.Scalars,
+                [&](Value *V) { return hasSingleReductionUse(V); }) &&
+         all_of(Candidate.UserIgnoreSet,
+                [](Value *V) { return match(V, m_Or(m_Value(), m_Value())); });
+}
+
 bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
   assert(SelectTE.hasState() && SelectTE.getOpcode() == Instruction::Select &&
          "Expected select node.");
-  if (DL->isBigEndian())
-    return false;
-  if (!SelectTE.isInOrder())
-    return false;
-  if (!Candidate.isReductionTree() || SelectTE.Idx != 0)
-    return false;
-  if (any_of(SelectTE.Scalars,
-             [&](Value *V) { return !hasSingleReductionUse(V); }))
-    return false;
-  // Check that all reduction operands are or instructions.
-  if (any_of(Candidate.UserIgnoreSet,
-             [](Value *V) { return !match(V, m_Or(m_Value(), m_Value())); }))
+  if (!isSelectOfBitsRoot(SelectTE))
     return false;
   const TreeEntry *Op1TE = getOperandEntry(&SelectTE, 1);
   const TreeEntry *Op2TE = getOperandEntry(&SelectTE, 2);
@@ -15363,20 +15388,11 @@ bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
   // No need to check for zeroes reordering.
   if (!Op1TE->isInOrder() || !Op2TE->ReuseShuffleIndices.empty())
     return false;
-  Type *ScalarTy = Op1TE->Scalars.front()->getType();
-  if (!ScalarTy->isIntegerTy())
-    return false;
-  // Check that second operand is all zeroes.
-  if (any_of(Op2TE->Scalars, [](Value *V) { return !match(V, m_ZeroInt()); }))
-    return false;
-  // Check that first operand is 1,2,4,...
-  if (any_of(enumerate(Op1TE->Scalars), [](const auto &P) {
-        uint64_t V;
-        return !(match(P.value(), m_ConstantInt(V)) && isPowerOf2_64(V) &&
-                 Log2_64(V) == P.index());
-      }))
+  if (!hasSelectOfBitsOperands(Op1TE->Scalars, Op2TE->Scalars,
+                               /*AllowReordering=*/false))
     return false;
   // Check if bitcast is cheaper than select.
+  Type *ScalarTy = Op1TE->Scalars.front()->getType();
   auto *DstTy = IntegerType::getIntNTy(ScalarTy->getContext(),
                                        SelectTE.getVectorFactor());
   Type *OpTy = getWidenedType(DstTy, SelectTE.getVectorFactor());
