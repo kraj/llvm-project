@@ -367,12 +367,13 @@ define <4 x float> @reorder_mask_extracts(<4 x float> %a.v, <4 x float> %b.v, <4
 }
 
 ; Same result as reorder_mask_extracts, with the input predicate inverted and
-; the scalar select arms exchanged. SLP charges for an extra mask XOR.
+; the scalar select arms exchanged. SLP charges for the extra mask XOR and
+; prices the select with that XOR as its condition.
 ; FIXME: Ideally SLP would also consider the alternative of selecting %old.v
 ; on the existing ULE mask and %new.v otherwise.
 ; COST-LABEL: Function: reorder_inverted_mask_extracts
 ; COST:         - String: 'SLP vectorized with cost '
-; COST-NEXT:    - Cost: '-26'
+; COST-NEXT:    - Cost: '-25'
 define <4 x float> @reorder_inverted_mask_extracts(<4 x float> %a.v, <4 x float> %b.v, <4 x float> %old.v, <4 x float> %new.v) {
 ; CHECK-LABEL: define <4 x float> @reorder_inverted_mask_extracts(
 ; CHECK-SAME: <4 x float> [[A_V:%.*]], <4 x float> [[B_V:%.*]], <4 x float> [[OLD_V:%.*]], <4 x float> [[NEW_V:%.*]]) #[[ATTR0]] {

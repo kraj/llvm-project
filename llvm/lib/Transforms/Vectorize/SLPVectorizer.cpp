@@ -226,9 +226,6 @@ static std::pair<CmpInst *, bool> getSelectConditionCmp(Value *V) {
 namespace {
 /// Track state for select operand alignment.
 struct SelectOperandAlignment {
-  /// The normalized predicate for the select condition.
-  CmpInst::Predicate NormalizedPredicate;
-
   /// Scalar conditions whose selects exchanged their true and false operands.
   /// Key by value so this decision follows each condition through reordering.
   SmallPtrSet<Value *, 4> InvertedConditions;
@@ -2539,6 +2536,11 @@ private:
   /// Get the loop nest for the given loop \p L.
   ArrayRef<const Loop *> getLoopNest(const Loop *L);
 
+  /// Return the predicate seen by the aligned select (unknown for a shuffled
+  /// or gathered mask) and the cost of correcting its condition's polarity.
+  std::pair<CmpInst::Predicate, InstructionCost>
+  getAlignedSelectConditionCost(const TreeEntry &E, Type *MaskTy) const;
+
   /// \returns the cost of the vectorizable entry.
   InstructionCost getEntryCost(const TreeEntry *E,
                                ArrayRef<Value *> VectorizedVals,
@@ -3005,8 +3007,8 @@ private:
     };
     CombinedOpcode CombinedOp = NotCombinedOp;
 
-    /// For an aligned select bundle, record the normalized predicate and the
-    /// scalar conditions for which we swapped the true and false operands.
+    /// For an aligned select bundle, record the scalar conditions for which
+    /// we swapped the true and false operands.
     std::unique_ptr<SelectOperandAlignment> SelectAlignment;
 
     /// For an alternate comparison bundle feeding aligned selects, record the
@@ -12927,7 +12929,7 @@ getReassocColumnsQuality(ArrayRef<BoUpSLP::ValueList> Columns, const BoUpSLP &R,
 /// Normalize the select arms in \p Operands to a common predicate before
 /// building their SLP subtrees. An OEQ/UNE bundle uses OEQ regardless of how
 /// many UNE lanes need their arms swapped.
-/// Return the common predicate and the conditions whose arms were swapped,
+/// Return the conditions whose arms were swapped,
 /// or std::nullopt if the operands are already aligned or cannot be aligned.
 static std::optional<SelectOperandAlignment>
 alignSelectOperands(ArrayRef<Value *> VL,
@@ -12977,7 +12979,7 @@ alignSelectOperands(ArrayRef<Value *> VL,
           TTI.getInstructionCost(CI, CostKind) >= TTI::TCC_Expensive)
         return std::nullopt;
 
-  SelectOperandAlignment Alignment{NormP, {}};
+  SelectOperandAlignment Alignment;
   for (unsigned I : InvertLane.set_bits()) {
     std::swap(TrueVals[I], FalseVals[I]);
     Alignment.InvertedConditions.insert(Conditions[I]);
@@ -17785,6 +17787,34 @@ static Value *lookThroughSelectInversion(Value *Cond, Constant *FlipMask) {
   return nullptr;
 }
 
+std::pair<CmpInst::Predicate, InstructionCost>
+BoUpSLP::getAlignedSelectConditionCost(const TreeEntry &E, Type *MaskTy) const {
+  assert(E.SelectAlignment && "Expected an aligned select");
+  const TreeEntry *Cond = getOperandEntry(&E, 0);
+  if (Cond->State == TreeEntry::Vectorize &&
+      !Shared.TransformedToGatherNodes.contains(Cond)) {
+    // The select cancels the polarity correction applied after the compare's
+    // final shuffle. Only an unshuffled comparison reaches the select directly.
+    if (Cond->UniformCmpPredicate)
+      return {Cond->isInOrder() ? *Cond->UniformCmpPredicate
+                                : CmpInst::BAD_ICMP_PREDICATE,
+              0};
+    // An in-order extract bundle can reuse the same corrected mask from an
+    // earlier tree. Look through the XOR exactly as vectorizeTree does.
+    if (Cond->getOpcode() == Instruction::ExtractElement && Cond->isInOrder() &&
+        !Cond->hasCopyableElements()) {
+      if (Value *Cmp = lookThroughSelectInversion(
+              Cond->getSingleOperand(0),
+              E.SelectAlignment->getInversionMask(E.getOperand(0))))
+        return {cast<CmpInst>(Cmp)->getPredicate(), 0};
+    }
+  }
+  return {CmpInst::BAD_ICMP_PREDICATE,
+          TTI->getArithmeticInstrCost(
+              Instruction::Xor, MaskTy, CostKind, {},
+              {TTI::OK_NonUniformConstantValue, TTI::OP_None})};
+}
+
 InstructionCost
 BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                       SmallPtrSetImpl<Value *> &CheckedExtracts) {
@@ -18447,10 +18477,10 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     VecTy = getWidenedType(ScalarTy, VL.size());
     [[fallthrough]];
   case Instruction::Select: {
-    Value *ExtractedCond = ShuffleOrOp == Instruction::Select
-                               ? getFullWidthExtractSource(E->getOperand(0))
-                               : nullptr;
-    const auto *CondCmp = dyn_cast_if_present<CmpInst>(ExtractedCond);
+    const CmpInst *CondCmp = nullptr;
+    if (ShuffleOrOp == Instruction::Select && !E->SelectAlignment)
+      CondCmp = dyn_cast_if_present<CmpInst>(
+          getFullWidthExtractSource(E->getOperand(0)));
     CmpPredicate VecPred, SwappedVecPred;
     auto MatchCmp = m_Cmp(VecPred, m_Value(), m_Value());
     if (CondCmp)
@@ -18573,6 +18603,11 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                              : VL0->getType(),
           VL.size()));
 
+      if (E->SelectAlignment) {
+        auto [Pred, MaskCost] = getAlignedSelectConditionCost(*E, MaskTy);
+        VecPred = Pred;
+        CommonCost += MaskCost;
+      }
       InstructionCost VecCost = InstructionCost::getInvalid();
       if (ShuffleOrOp == Instruction::Select) {
         ArrayRef<Value *> Cond = E->getOperand(0);
@@ -18607,8 +18642,6 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
           Op2Info = TTI::getOperandInfo(
               E->getOperand(ShuffleOrOp == Instruction::Select ? 2 : 1));
         }
-        if (E->SelectAlignment)
-          VecPred = E->SelectAlignment->NormalizedPredicate;
         VecCost =
             TTI->getCmpSelInstrCost(E->getOpcode(), VecTy, MaskTy, VecPred,
                                     CostKind, Op1Info, Op2Info, VL0);
@@ -18632,25 +18665,6 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                      CondNumElements));
           }
         }
-      }
-      if (E->SelectAlignment) {
-        const TreeEntry *Cond = getOperandEntry(E, 0);
-        bool IsGather = Shared.TransformedToGatherNodes.contains(Cond);
-        // An in-order extract bundle emits its source vector directly, so a
-        // mixed mask from a preceding tree can cancel the select's inversion.
-        bool CancelsExtractedMask =
-            ExtractedCond && !IsGather && Cond->State == TreeEntry::Vectorize &&
-            Cond->getOpcode() == Instruction::ExtractElement &&
-            Cond->isInOrder() && !Cond->hasCopyableElements() &&
-            lookThroughSelectInversion(
-                ExtractedCond,
-                E->SelectAlignment->getInversionMask(E->getOperand(0)));
-        if (!CancelsExtractedMask &&
-            (IsGather || Cond->State != TreeEntry::Vectorize ||
-             !Cond->UniformCmpPredicate))
-          VecCost += TTI->getArithmeticInstrCost(
-              Instruction::Xor, MaskTy, CostKind, {},
-              {TTI::OK_NonUniformConstantValue, TTI::OP_None});
       }
       return VecCost + CommonCost;
     };
