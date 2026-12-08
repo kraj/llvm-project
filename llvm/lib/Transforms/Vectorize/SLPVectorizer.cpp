@@ -12954,15 +12954,15 @@ static bool hasPackedSelectOperands(ArrayRef<BoUpSLP::ValueList> Operands) {
 /// Normalize the select arms in \p Operands to a common predicate before
 /// building their SLP subtrees. An OEQ/UNE bundle uses OEQ regardless of how
 /// many UNE lanes need their arms swapped.
-/// Return the conditions whose arms were swapped,
-/// or std::nullopt if the operands are already aligned or cannot be aligned.
-static std::optional<SelectOperandAlignment>
+/// Return the conditions whose arms were swapped, or nullptr if the operands
+/// are already aligned or cannot be aligned.
+static std::unique_ptr<SelectOperandAlignment>
 alignSelectOperands(ArrayRef<Value *> VL,
                     MutableArrayRef<BoUpSLP::ValueList> Operands,
                     const TargetTransformInfo &TTI,
                     TargetTransformInfo::TargetCostKind CostKind) {
   if (!all_of(VL, IsaPred<SelectInst>))
-    return std::nullopt;
+    return nullptr;
 
   const auto &Conditions = Operands[0];
   auto &TrueVals = Operands[1];
@@ -12970,7 +12970,7 @@ alignSelectOperands(ArrayRef<Value *> VL,
   auto *FirstLaneCmp = getSelectConditionCmp(Conditions.front()).first;
   if (!FirstLaneCmp || !Conditions.front()->getType()->isIntegerTy(1) ||
       VL.front()->getType()->isVectorTy())
-    return std::nullopt;
+    return nullptr;
 
   CmpInst::Predicate NormP = FirstLaneCmp->getNormalizedPredicate();
   CmpInst::Predicate SwappedPred = CmpInst::getSwappedPredicate(NormP);
@@ -12982,19 +12982,19 @@ alignSelectOperands(ArrayRef<Value *> VL,
     if (!Cmp || Cmp->getParent() != FirstLaneCmp->getParent() ||
         Cmp->getOperand(0)->getType()->getScalarType() !=
             FirstLaneCmp->getOperand(0)->getType()->getScalarType())
-      return std::nullopt;
+      return nullptr;
     CmpInst::Predicate Pred =
         IsInverted ? Cmp->getInversePredicate() : Cmp->getPredicate();
     if (Pred == NormP || Pred == SwappedPred)
       continue;
     if (Pred != InversePred && Pred != SwappedInverse)
-      return std::nullopt;
+      return nullptr;
     InvertLane.set(I);
   }
   if (InvertLane.none() || InvertLane.all() ||
       canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic ||
       hasPackedSelectOperands(Operands))
-    return std::nullopt;
+    return nullptr;
 
   // As with poor-throughput call seeding, a vector library routine can take
   // its slow path on inputs discarded by the selects. Cheap native intrinsics
@@ -13003,12 +13003,12 @@ alignSelectOperands(ArrayRef<Value *> VL,
     for (CallInst *CI : make_isa_range<CallInst>(Arm))
       if (isCallUsedOnlyAsSelectArm(*CI) &&
           TTI.getInstructionCost(CI, CostKind) >= TTI::TCC_Expensive)
-        return std::nullopt;
+        return nullptr;
 
-  SelectOperandAlignment Alignment;
+  auto Alignment = std::make_unique<SelectOperandAlignment>();
   for (unsigned I : InvertLane.set_bits()) {
     std::swap(TrueVals[I], FalseVals[I]);
-    Alignment.InvertedConditions.insert(Conditions[I]);
+    Alignment->InvertedConditions.insert(Conditions[I]);
   }
   return Alignment;
 }
@@ -13813,9 +13813,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
           !(isSelectOfBitsRoot(*TE) &&
             hasSelectOfBitsOperands(Operands[1], Operands[2],
                                     /*AllowReordering=*/true))) {
-        if (auto Alignment = alignSelectOperands(VL, Operands, *TTI, CostKind))
-          TE->SelectAlignment =
-              std::make_unique<SelectOperandAlignment>(std::move(*Alignment));
+        TE->SelectAlignment = alignSelectOperands(VL, Operands, *TTI, CostKind);
       } else if (!ReassocScalars.empty())
         RegisterReassocScalars(TE);
       else if (isa<BinaryOperator>(VL0) && isCommutative(VL0)) {
