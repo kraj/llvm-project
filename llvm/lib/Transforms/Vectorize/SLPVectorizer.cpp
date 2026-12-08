@@ -12926,6 +12926,28 @@ getReassocColumnsQuality(ArrayRef<BoUpSLP::ValueList> Columns, const BoUpSLP &R,
                          NumBroadcastOrConstCols, -NumUniqueValues);
 }
 
+/// Check whether the mask is available as a vector and both select arms
+/// are already packed in a common lane order. Swapping arms would mix two
+/// source vectors in each arm, even when only the mask needs a shuffle.
+static bool hasPackedSelectOperands(ArrayRef<BoUpSLP::ValueList> Operands) {
+  Value *Sources[3];
+  for (auto [Column, Src] : zip_equal(Operands, Sources)) {
+    auto *Ext = dyn_cast<ExtractElementInst>(Column.front());
+    if (!Ext || Ext->getVectorOperandType()->getElementCount() !=
+                    ElementCount::getFixed(Column.size()))
+      return false;
+    Src = Ext->getVectorOperand();
+  }
+  for (auto [Cond, T, F] : zip_equal(Operands[0], Operands[1], Operands[2])) {
+    uint64_t Idx;
+    if (!match(Cond, m_ExtractElt(m_Specific(Sources[0]), m_Value())) ||
+        !match(T, m_ExtractElt(m_Specific(Sources[1]), m_ConstantInt(Idx))) ||
+        !match(F, m_ExtractElt(m_Specific(Sources[2]), m_SpecificInt(Idx))))
+      return false;
+  }
+  return true;
+}
+
 /// Normalize the select arms in \p Operands to a common predicate before
 /// building their SLP subtrees. An OEQ/UNE bundle uses OEQ regardless of how
 /// many UNE lanes need their arms swapped.
@@ -12967,7 +12989,8 @@ alignSelectOperands(ArrayRef<Value *> VL,
     InvertLane.set(I);
   }
   if (InvertLane.none() || InvertLane.all() ||
-      canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic)
+      canConvertToMinOrMaxIntrinsic(VL).first != Intrinsic::not_intrinsic ||
+      hasPackedSelectOperands(Operands))
     return std::nullopt;
 
   // As with poor-throughput call seeding, a vector library routine can take
