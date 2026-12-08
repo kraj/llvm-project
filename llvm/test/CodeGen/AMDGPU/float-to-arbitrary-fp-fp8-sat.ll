@@ -5,7 +5,7 @@
 
 ; On GFX13 the OCP FP8 conversions clamp overflow and +-Inf to +-max with
 ; MODE.FP16_OVFL set, so saturating conversions use them and SIModeRegister
-; sets the bit around each one. Other targets expand them in software.
+; sets the bit around them. Other targets expand them in software.
 
 declare void @use(i32)
 
@@ -197,6 +197,7 @@ define i8 @sat_bf8_f32(float %x) {
   ret i8 %cvt
 }
 
+; Both conversions share one set and one restore.
 define <4 x i8> @sat_fp8_v4f32(<4 x float> %x) {
 ; GFX13-TRUE16-LABEL: sat_fp8_v4f32:
 ; GFX13-TRUE16:       ; %bb.0:
@@ -206,15 +207,14 @@ define <4 x i8> @sat_fp8_v4f32(<4 x float> %x) {
 ; GFX13-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v2.l, v2, v3
-; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
-; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v0, v1
-; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
+; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
 ; GFX13-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v2
 ; GFX13-TRUE16-NEXT:    v_bfe_u32 v3, v2, 8, 8
-; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX13-TRUE16-NEXT:    v_and_or_b32 v1, v0, 0xff00, v1
+; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v1
+; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-FAKE16-LABEL: sat_fp8_v4f32:
@@ -225,17 +225,15 @@ define <4 x i8> @sat_fp8_v4f32(<4 x float> %x) {
 ; GFX13-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v3, v2, v3
-; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
-; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v1
-; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_mov_b32 s0, 0xffff
-; GFX13-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instid1(SALU_CYCLE_1)
 ; GFX13-FAKE16-NEXT:    v_dual_lshlrev_b32 v1, 16, v3 :: v_dual_bitop2_b32 v2, s0, v3 bitop3:0x40
 ; GFX13-FAKE16-NEXT:    v_bfe_u32 v3, v3, 8, 8
+; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX13-FAKE16-NEXT:    v_and_or_b32 v0, v0, 0xffff, v1
-; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-FAKE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
+; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-LABEL: sat_fp8_v4f32:
@@ -594,9 +592,9 @@ define <2 x i8> @sat_bf8_v2f16(<2 x half> %x) {
 ; GFX13-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-TRUE16-NEXT:    v_cvt_pk_bf8_f16_e64 v0.l, v0
-; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-TRUE16-NEXT:    v_lshrrev_b16 v1.l, 8, v0.l
+; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-FAKE16-LABEL: sat_bf8_v2f16:
@@ -607,9 +605,9 @@ define <2 x i8> @sat_bf8_v2f16(<2 x half> %x) {
 ; GFX13-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-FAKE16-NEXT:    v_cvt_pk_bf8_f16_e64 v0, v0
-; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-FAKE16-NEXT:    v_lshrrev_b16 v1, 8, v0
+; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-LABEL: sat_bf8_v2f16:
@@ -747,8 +745,8 @@ define <2 x i8> @sat_bf8_v2f16(<2 x half> %x) {
   ret <2 x i8> %cvt
 }
 
-; The uitofp and fmul depend on the first conversion and feed the second, so
-; they stay between them.
+; The uitofp and fmul between the conversions need FP16_OVFL clear. They depend
+; on the first conversion and feed the second, so they stay between them.
 define <2 x i8> @sat_fp_op_between(<2 x float> %a, float %b) {
 ; GFX13-TRUE16-LABEL: sat_fp_op_between:
 ; GFX13-TRUE16:       ; %bb.0:
@@ -758,9 +756,9 @@ define <2 x i8> @sat_fp_op_between(<2 x float> %a, float %b) {
 ; GFX13-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v0, v1
-; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
-; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX13-TRUE16-NEXT:    v_and_b32_e32 v1, 0xffff, v0
+; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    v_cvt_f32_u32_e32 v1, v1
 ; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX13-TRUE16-NEXT:    v_mul_f32_e32 v1, v2, v1
@@ -777,9 +775,9 @@ define <2 x i8> @sat_fp_op_between(<2 x float> %a, float %b) {
 ; GFX13-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v1
-; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
-; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX13-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v0
+; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    v_cvt_f32_u32_e32 v1, v1
 ; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX13-FAKE16-NEXT:    v_mul_f32_e32 v1, v2, v1
@@ -1006,12 +1004,13 @@ define void @sat_call(float %a) {
 ; GFX13-TRUE16-NEXT:    s_add_nc_u64 s[0:1], s[0:1], use@gotpcrel+4
 ; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-TRUE16-NEXT:    v_cvt_pk_fp8_f32 v0.l, v0, v0
-; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0 nv
 ; GFX13-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff, v0
 ; GFX13-TRUE16-NEXT:    s_wait_kmcnt 0x0
+; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    s_swap_pc_i64 s[30:31], s[0:1]
+; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-TRUE16-NEXT:    v_readlane_b32 s30, v40, 0
 ; GFX13-TRUE16-NEXT:    v_readlane_b32 s31, v40, 1
 ; GFX13-TRUE16-NEXT:    s_mov_b32 s32, s33
@@ -1021,6 +1020,7 @@ define void @sat_call(float %a) {
 ; GFX13-TRUE16-NEXT:    s_mov_b32 exec_lo, s1
 ; GFX13-TRUE16-NEXT:    s_mov_b32 s33, s0
 ; GFX13-TRUE16-NEXT:    s_wait_loadcnt 0x0
+; GFX13-TRUE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-TRUE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-FAKE16-LABEL: sat_call:
@@ -1042,12 +1042,13 @@ define void @sat_call(float %a) {
 ; GFX13-FAKE16-NEXT:    s_add_nc_u64 s[0:1], s[0:1], use@gotpcrel+4
 ; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-FAKE16-NEXT:    v_cvt_pk_fp8_f32 v0, v0, v0
-; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_load_b64 s[0:1], s[0:1], 0x0 nv
 ; GFX13-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX13-FAKE16-NEXT:    v_and_b32_e32 v0, 0xff, v0
 ; GFX13-FAKE16-NEXT:    s_wait_kmcnt 0x0
+; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_swap_pc_i64 s[30:31], s[0:1]
+; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 1
 ; GFX13-FAKE16-NEXT:    v_readlane_b32 s30, v40, 0
 ; GFX13-FAKE16-NEXT:    v_readlane_b32 s31, v40, 1
 ; GFX13-FAKE16-NEXT:    s_mov_b32 s32, s33
@@ -1057,6 +1058,7 @@ define void @sat_call(float %a) {
 ; GFX13-FAKE16-NEXT:    s_mov_b32 exec_lo, s1
 ; GFX13-FAKE16-NEXT:    s_mov_b32 s33, s0
 ; GFX13-FAKE16-NEXT:    s_wait_loadcnt 0x0
+; GFX13-FAKE16-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 23, 1), 0
 ; GFX13-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-LABEL: sat_call:
