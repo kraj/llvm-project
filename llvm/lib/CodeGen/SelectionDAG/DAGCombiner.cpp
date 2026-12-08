@@ -19354,12 +19354,10 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     return SDValue();
 
   const SDNodeFlags Flags = N->getFlags();
-  // FMAD (with intermediate rounding) is always safe to form; FMA requires the
-  // contract fast-math flag.
-  bool AllowFusionGlobally = HasFMAD;
 
-  // If the subtraction is not contractable, do not combine.
-  if (!AllowFusionGlobally && !N->getFlags().hasAllowContract())
+  // FMAD (with intermediate rounding) is always safe to form; forming FMA
+  // requires the subtraction to carry the contract fast-math flag.
+  if (!HasFMAD && !N->getFlags().hasAllowContract())
     return SDValue();
 
   // Folding fsub (fmul x, y), (fmul x, y) -> fma x, y, (fneg (fmul x, y)) is
@@ -19378,12 +19376,12 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
   bool Aggressive = TLI.enableAggressiveFMAFusion(VT);
   bool NoSignedZero = Flags.hasNoSignedZeros();
 
-  // Is the node an FMUL and contractable either due to global flags or
-  // SDNodeFlags.
-  auto isContractableFMUL = [AllowFusionGlobally](SDValue N) {
+  // FMAD (with intermediate rounding) is always safe to form; forming FMA
+  // requires the subtraction to carry the contract fast-math flag.
+  auto isContractableFMUL = [HasFMAD](SDValue N) {
     if (N.getOpcode() != ISD::FMUL)
       return false;
-    return AllowFusionGlobally || N->getFlags().hasAllowContract();
+    return HasFMAD || N->getFlags().hasAllowContract();
   };
 
   // fold (fsub (fmul x, y), z) -> (fma x, y, (fneg z))
@@ -19424,6 +19422,18 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     if (SDValue V = tryToFoldXSubYZ(N0, N1))
       return V;
   }
+
+  // fold (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), (fneg z))
+  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, PreferredFusedOpcode, HasFMAD,
+                                      Aggressive,
+                                      /*NegMul=*/false, /*NegAcc=*/true))
+    return R;
+
+  // fold (fsub z, (fabs (fmul x, y))) -> (fma (fneg (fabs x)), (fabs y), z)
+  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, PreferredFusedOpcode, HasFMAD,
+                                      Aggressive,
+                                      /*NegMul=*/true, /*NegAcc=*/false))
+    return R;
 
   // fold (fsub (fneg (fmul, x, y)), z) -> (fma (fneg x), y, (fneg z))
   if (N0.getOpcode() == ISD::FNEG && isContractableFMUL(N0.getOperand(0)) &&
