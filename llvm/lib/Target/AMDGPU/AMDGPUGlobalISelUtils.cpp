@@ -111,6 +111,9 @@ bool IntrinsicLaneMaskAnalyzer::isS32S64LaneMask(Register Reg) const {
 }
 
 void IntrinsicLaneMaskAnalyzer::initLaneMaskIntrinsics(MachineFunction &MF) {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  SmallVector<Register, 8> EndCfMasks;
+
   for (auto &MBB : MF) {
     for (auto &MI : MBB) {
       GIntrinsic *GI = dyn_cast<GIntrinsic>(&MI);
@@ -119,10 +122,40 @@ void IntrinsicLaneMaskAnalyzer::initLaneMaskIntrinsics(MachineFunction &MF) {
         S32S64LaneMask.insert(MI.getOperand(0).getReg());
       }
 
+      if (GI && GI->is(Intrinsic::amdgcn_end_cf))
+        EndCfMasks.push_back(MI.getOperand(1).getReg());
+
       if (MI.getOpcode() == AMDGPU::SI_IF ||
           MI.getOpcode() == AMDGPU::SI_ELSE) {
         S32S64LaneMask.insert(MI.getOperand(0).getReg());
       }
+    }
+  }
+
+  // The end.cf operand is a lane mask, but it is not always defined by one of
+  // the instructions above: LCSSA places the if.break result of a loop in a
+  // phi in the exit block. Uniformity analysis reports such a phi as divergent,
+  // which would assign it to the VGPR bank. Walk back from each end.cf operand
+  // through phis and copies so every register carrying the mask stays a lane
+  // mask.
+  SmallVector<Register, 8> Worklist(EndCfMasks);
+  while (!Worklist.empty()) {
+    Register Reg = Worklist.pop_back_val();
+    if (!Reg.isVirtual())
+      continue;
+    const LLT Ty = MRI.getType(Reg);
+    if (!(Ty.isScalar(32) || Ty.isScalar(64)) ||
+        !S32S64LaneMask.insert(Reg).second)
+      continue;
+
+    const MachineInstr *Def = MRI.getVRegDef(Reg);
+    if (!Def)
+      continue;
+    if (Def->isCopy()) {
+      Worklist.push_back(Def->getOperand(1).getReg());
+    } else if (Def->getOpcode() == AMDGPU::G_PHI) {
+      for (unsigned I = 1, E = Def->getNumOperands(); I < E; I += 2)
+        Worklist.push_back(Def->getOperand(I).getReg());
     }
   }
 }

@@ -35,7 +35,9 @@ getBaseWithConstantOffset(MachineRegisterInfo &MRI, Register Reg,
                           bool CheckNUW = false);
 
 // Currently finds S32/S64 lane masks that can be declared as divergent by
-// uniformity analysis (all are phis at the moment).
+// uniformity analysis (all are phis at the moment): the if.break operands and
+// result, the SI_IF/SI_ELSE results, and every register that reaches an end.cf
+// operand through phis and copies (e.g. an LCSSA phi in a loop exit block).
 // These are defined as i32/i64 in some IR intrinsics (not as i1).
 // Tablegen forces(via telling that lane mask IR intrinsics are uniform) most of
 // S32/S64 lane masks to be uniform, as this results in them ending up with sgpr
