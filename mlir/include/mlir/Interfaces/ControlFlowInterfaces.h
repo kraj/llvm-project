@@ -267,6 +267,12 @@ private:
   llvm::PointerUnion<Region *, Operation *> successor;
 };
 
+/// Append successors of a terminator that propagate through `op` to a proper
+/// ancestor. Return true if any successors were appended.
+bool appendPropagatedRegionSuccessors(
+    RegionBranchTerminatorOpInterface terminator, Operation *op,
+    SmallVectorImpl<RegionSuccessor> &successors);
+
 /// This class represents a point being branched from in the methods of the
 /// `RegionBranchOpInterface`.
 /// One can branch from one of two kinds of places:
@@ -467,6 +473,16 @@ inline llvm::raw_ostream &operator<<(llvm::raw_ostream &os,
                            OpPrintingFlags().skipRegions())
             << ">";
 }
+
+/// Derive a receiver's exit edges from the terminator's potential targets.
+/// `ownSuccessor` maps an accepted terminator to this receiver's destination.
+/// Nested sites contribute only edges targeting this receiver; immediate sites
+/// also propagate exits addressed to ancestors. A parent branch point does not
+/// contribute any successors.
+void appendRegionExitSuccessors(
+    RegionBranchOpInterface receiver, RegionBranchPoint point,
+    SmallVectorImpl<RegionSuccessor> &successors,
+    llvm::function_ref<RegionSuccessor(Operation *)> ownSuccessor);
 } // namespace mlir
 
 #endif // MLIR_INTERFACES_CONTROLFLOWINTERFACES_H
