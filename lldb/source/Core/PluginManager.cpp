@@ -982,7 +982,11 @@ public:
   void Invalidate() {
     std::lock_guard<std::mutex> guard(m_mutex);
     m_active.clear();
+    ++m_generation;
   }
+
+  /// Changes with every call to Invalidate().
+  uint32_t GetGeneration() const { return m_generation; }
 
 private:
   /// Returns the instance of the first enabled plugin that supports
@@ -1004,6 +1008,7 @@ private:
   }
 
   std::mutex m_mutex;
+  std::atomic<uint32_t> m_generation = 0;
   /// The instance of the first enabled plugin that supports each language,
   /// or nullptr if none does.
   std::map<lldb::LanguageType, Language *> m_active;
@@ -1046,6 +1051,10 @@ Language *PluginManager::GetLanguageInstance(lldb::LanguageType language) {
 
 std::vector<Language *> PluginManager::GetAllLanguageInstances() {
   return GetLanguageInstanceCache().GetAll();
+}
+
+uint32_t PluginManager::GetLanguagePluginGeneration() {
+  return GetLanguageInstanceCache().GetGeneration();
 }
 
 #pragma mark LanguageRuntime
