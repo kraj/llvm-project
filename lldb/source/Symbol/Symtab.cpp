@@ -10,6 +10,7 @@
 #include <bitset>
 #include <map>
 #include <set>
+#include <thread>
 
 #include "lldb/Core/DataFileCache.h"
 #include "lldb/Core/Module.h"
@@ -22,6 +23,7 @@
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/Endian.h"
+#include "lldb/Utility/LLDBAssert.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/RegularExpression.h"
@@ -52,12 +54,14 @@ Symtab::Symtab(ObjectFile *objfile)
 Symtab::~Symtab() = default;
 
 void Symtab::Reserve(size_t count) {
+  EnsureSymbolsLoaded();
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   m_symbols.reserve(count);
 }
 
 Symbol *Symtab::Resize(size_t count) {
+  EnsureSymbolsLoaded();
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   m_symbols.resize(count);
@@ -71,6 +75,7 @@ Symbol *Symtab::Resize(size_t count) {
 }
 
 uint32_t Symtab::AddSymbol(const Symbol &symbol) {
+  EnsureSymbolsLoaded();
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   uint32_t symbol_idx = m_symbols.size();
@@ -85,6 +90,7 @@ uint32_t Symtab::AddSymbol(const Symbol &symbol) {
 }
 
 size_t Symtab::GetNumSymbols() const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   return m_symbols.size();
 }
@@ -96,21 +102,27 @@ void Symtab::CalculateHasSourceFiles() const {
 }
 
 void Symtab::SetHasDebugMap(bool has_debug_map) {
+  // Loading the symbols would replace this value, and the pending Bloom
+  // filter's cache file has the old one.
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_has_debug_map = has_debug_map;
 }
 
 bool Symtab::HasDebugMap() const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   return m_has_debug_map;
 }
 
 void Symtab::SetHasSourceFiles(bool has_source_files) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_has_source_files = has_source_files;
 }
 
 bool Symtab::HasSourceFiles() const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   if (!m_has_source_files)
     CalculateHasSourceFiles();
@@ -118,21 +130,25 @@ bool Symtab::HasSourceFiles() const {
 }
 
 void Symtab::SetIsMissingFunctionStarts(bool missing_function_starts) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_missing_function_starts = missing_function_starts;
 }
 
 bool Symtab::IsMissingFunctionStarts() const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   return m_missing_function_starts;
 }
 
 void Symtab::SetEntryPointHasSymbol(bool entry_point_has_symbol) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_entry_point_has_symbol = entry_point_has_symbol;
 }
 
 bool Symtab::EntryPointHasSymbol() const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   return m_entry_point_has_symbol;
 }
@@ -143,6 +159,7 @@ void Symtab::SectionFileAddressesChanged() {
 }
 
 void Symtab::SetSymbolFileAddedSymbols() {
+  // No need to load deferred symbols: a symbol file loads them to change them.
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   SetStateFlags(lldb::eSymtabStateSymbolFileAddedSymbols);
   if (m_name_indexes_computed)
@@ -157,6 +174,7 @@ void Symtab::ClearNameIndexes() {
 
 void Symtab::Dump(Stream *s, Target *target, SortOrder sort_order,
                   Mangled::NamePreference name_preference) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   //    s->Printf("%.*p: ", (int)sizeof(void*) * 2, this);
@@ -185,8 +203,7 @@ void Symtab::Dump(Stream *s, Target *target, SortOrder sort_order,
         s->Indent();
         pos->Dump(s, target, std::distance(begin, pos), name_preference);
       }
-    }
-    break;
+    } break;
 
     case eSortOrderByName: {
       // Although we maintain a lookup by exact name map, the table isn't
@@ -241,6 +258,7 @@ void Symtab::Dump(Stream *s, Target *target, SortOrder sort_order,
 
 void Symtab::Dump(Stream *s, Target *target, std::vector<uint32_t> &indexes,
                   Mangled::NamePreference name_preference) const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   const size_t num_symbols = GetNumSymbols();
@@ -288,6 +306,7 @@ static int CompareSymbolID(const void *key, const void *p) {
 }
 
 Symbol *Symtab::FindSymbolByID(lldb::user_id_t symbol_uid) const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   Symbol *symbol =
@@ -297,6 +316,7 @@ Symbol *Symtab::FindSymbolByID(lldb::user_id_t symbol_uid) const {
 }
 
 Symbol *Symtab::SymbolAtIndex(size_t idx) {
+  EnsureSymbolsLoaded();
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   if (idx < m_symbols.size())
@@ -305,6 +325,7 @@ Symbol *Symtab::SymbolAtIndex(size_t idx) {
 }
 
 const Symbol *Symtab::SymbolAtIndex(size_t idx) const {
+  EnsureSymbolsLoaded();
   // Clients should grab the mutex from this symbol table and lock it manually
   // when calling this function to avoid performance issues.
   if (idx < m_symbols.size())
@@ -314,11 +335,24 @@ const Symbol *Symtab::SymbolAtIndex(size_t idx) const {
 
 void Symtab::InitNameIndexes() {
   // Protected function, no need to lock mutex...
+  //
+  // The cached Bloom filters have the names that this indexes, and nothing
+  // checks that they match. If you change which names are indexed or how they
+  // are spelled, increment kBloomFilterCacheVersion, or old filters can rule
+  // out names that the name indexes have.
+  lldbassert(m_symbols_loaded || IsLoadingSymbolsOnThisThread());
+  // Builds without assertions load them here, rather than index no symbols.
+  EnsureSymbolsLoaded();
   if (m_name_indexes_computed)
     return;
 
   m_name_indexes_computed = true;
-  ElapsedTime elapsed(m_objfile->GetModule()->GetSymtabIndexTime());
+  // The module can be gone by the time of a deferred load. Hold it, as the
+  // timer adds to its statistics when destroyed.
+  ModuleSP module_sp = m_objfile->GetModule();
+  std::optional<ElapsedTime> elapsed;
+  if (module_sp)
+    elapsed.emplace(module_sp->GetSymtabIndexTime());
   LLDB_SCOPED_TIMER();
 
   // Collect all loaded language plugins.
@@ -516,6 +550,7 @@ void Symtab::RegisterBacklogEntry(
 }
 
 void Symtab::PreloadSymbols() {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   InitNameIndexes();
 }
@@ -524,6 +559,7 @@ uint32_t Symtab::AppendSymbolIndexesWithType(SymbolType symbol_type,
                                              std::vector<uint32_t> &indexes,
                                              uint32_t start_idx,
                                              uint32_t end_index) const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   uint32_t prev_size = indexes.size();
@@ -542,6 +578,7 @@ uint32_t Symtab::AppendSymbolIndexesWithTypeAndFlagsValue(
     SymbolType symbol_type, uint32_t flags_value,
     std::vector<uint32_t> &indexes, uint32_t start_idx,
     uint32_t end_index) const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   uint32_t prev_size = indexes.size();
@@ -564,6 +601,7 @@ uint32_t Symtab::AppendSymbolIndexesWithType(SymbolType symbol_type,
                                              std::vector<uint32_t> &indexes,
                                              uint32_t start_idx,
                                              uint32_t end_index) const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   uint32_t prev_size = indexes.size();
@@ -582,6 +620,7 @@ uint32_t Symtab::AppendSymbolIndexesWithType(SymbolType symbol_type,
 }
 
 uint32_t Symtab::GetIndexForSymbol(const Symbol *symbol) const {
+  EnsureSymbolsLoaded();
   if (!m_symbols.empty()) {
     const Symbol *first_symbol = &m_symbols[0];
     if (symbol >= first_symbol && symbol < first_symbol + m_symbols.size())
@@ -644,10 +683,11 @@ struct SymbolIndexComparator {
     return false;
   }
 };
-}
+} // namespace
 
 void Symtab::SortSymbolIndexesByValue(std::vector<uint32_t> &indexes,
                                       bool remove_duplicates) const {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   LLDB_SCOPED_TIMER();
   // No need to sort if we have zero or one items...
@@ -705,6 +745,7 @@ uint32_t Symtab::GetNameIndexes(ConstString symbol_name,
 
 uint32_t Symtab::AppendSymbolIndexesWithName(ConstString symbol_name,
                                              std::vector<uint32_t> &indexes) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   if (symbol_name) {
@@ -719,6 +760,7 @@ uint32_t Symtab::AppendSymbolIndexesWithName(ConstString symbol_name,
                                              Debug symbol_debug_type,
                                              Visibility symbol_visibility,
                                              std::vector<uint32_t> &indexes) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   LLDB_SCOPED_TIMER();
@@ -743,6 +785,7 @@ uint32_t
 Symtab::AppendSymbolIndexesWithNameAndType(ConstString symbol_name,
                                            SymbolType symbol_type,
                                            std::vector<uint32_t> &indexes) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   if (AppendSymbolIndexesWithName(symbol_name, indexes) > 0 &&
@@ -755,9 +798,9 @@ Symtab::AppendSymbolIndexesWithNameAndType(ConstString symbol_name,
 }
 
 uint32_t Symtab::AppendSymbolIndexesWithNameAndType(
-    ConstString symbol_name, SymbolType symbol_type,
-    Debug symbol_debug_type, Visibility symbol_visibility,
-    std::vector<uint32_t> &indexes) {
+    ConstString symbol_name, SymbolType symbol_type, Debug symbol_debug_type,
+    Visibility symbol_visibility, std::vector<uint32_t> &indexes) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   if (AppendSymbolIndexesWithName(symbol_name, symbol_debug_type,
@@ -773,6 +816,7 @@ uint32_t Symtab::AppendSymbolIndexesWithNameAndType(
 uint32_t Symtab::AppendSymbolIndexesMatchingRegExAndType(
     const RegularExpression &regexp, SymbolType symbol_type,
     std::vector<uint32_t> &indexes, Mangled::NamePreference name_preference) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   uint32_t prev_size = indexes.size();
@@ -796,6 +840,7 @@ uint32_t Symtab::AppendSymbolIndexesMatchingRegExAndType(
     const RegularExpression &regexp, SymbolType symbol_type,
     Debug symbol_debug_type, Visibility symbol_visibility,
     std::vector<uint32_t> &indexes, Mangled::NamePreference name_preference) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   uint32_t prev_size = indexes.size();
@@ -822,6 +867,7 @@ Symbol *Symtab::FindSymbolWithType(SymbolType symbol_type,
                                    Debug symbol_debug_type,
                                    Visibility symbol_visibility,
                                    uint32_t &start_idx) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   const size_t count = m_symbols.size();
@@ -837,10 +883,10 @@ Symbol *Symtab::FindSymbolWithType(SymbolType symbol_type,
   return nullptr;
 }
 
-void
-Symtab::FindAllSymbolsWithNameAndType(ConstString name,
-                                      SymbolType symbol_type,
-                                      std::vector<uint32_t> &symbol_indexes) {
+void Symtab::FindAllSymbolsWithNameAndType(
+    ConstString name, SymbolType symbol_type,
+    std::vector<uint32_t> &symbol_indexes) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   // Initialize all of the lookup by name indexes before converting NAME to a
@@ -857,6 +903,7 @@ Symtab::FindAllSymbolsWithNameAndType(ConstString name,
 void Symtab::FindAllSymbolsWithNameAndType(
     ConstString name, SymbolType symbol_type, Debug symbol_debug_type,
     Visibility symbol_visibility, std::vector<uint32_t> &symbol_indexes) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   LLDB_SCOPED_TIMER();
@@ -877,6 +924,7 @@ void Symtab::FindAllSymbolsMatchingRexExAndType(
     Debug symbol_debug_type, Visibility symbol_visibility,
     std::vector<uint32_t> &symbol_indexes,
     Mangled::NamePreference name_preference) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   AppendSymbolIndexesMatchingRegExAndType(regex, symbol_type, symbol_debug_type,
@@ -888,6 +936,7 @@ Symbol *Symtab::FindFirstSymbolWithNameAndType(ConstString name,
                                                SymbolType symbol_type,
                                                Debug symbol_debug_type,
                                                Visibility symbol_visibility) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   LLDB_SCOPED_TIMER();
   InitNameIndexes();
@@ -951,6 +1000,8 @@ static void AddSectionsToRangeMap(SectionList *sectlist,
 
 void Symtab::InitAddressIndexes() {
   // Protected function, no need to lock mutex...
+  lldbassert(m_symbols_loaded || IsLoadingSymbolsOnThisThread());
+  EnsureSymbolsLoaded();
   if (!m_file_addr_to_index_computed && !m_symbols.empty()) {
     m_file_addr_to_index_computed = true;
 
@@ -1033,6 +1084,7 @@ void Symtab::InitAddressIndexes() {
 }
 
 void Symtab::Finalize() {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   // Calculate the size of symbols inside InitAddressIndexes.
   InitAddressIndexes();
@@ -1041,6 +1093,7 @@ void Symtab::Finalize() {
 }
 
 Symbol *Symtab::FindSymbolAtFileAddress(addr_t file_addr) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   if (!m_file_addr_to_index_computed)
     InitAddressIndexes();
@@ -1056,6 +1109,7 @@ Symbol *Symtab::FindSymbolAtFileAddress(addr_t file_addr) {
 }
 
 Symbol *Symtab::FindSymbolContainingFileAddress(addr_t file_addr) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   if (!m_file_addr_to_index_computed)
@@ -1073,6 +1127,7 @@ Symbol *Symtab::FindSymbolContainingFileAddress(addr_t file_addr) {
 
 void Symtab::ForEachSymbolContainingFileAddress(
     addr_t file_addr, std::function<bool(Symbol *)> const &callback) {
+  EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
   if (!m_file_addr_to_index_computed)
@@ -1119,6 +1174,8 @@ void Symtab::FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
   // eFunctionNameTypeAuto should be pre-resolved by a call to
   // Module::LookupInfo::LookupInfo()
   assert((name_type_mask & eFunctionNameTypeAuto) == 0);
+
+  EnsureSymbolsLoaded();
 
   if (name_type_mask & (eFunctionNameTypeBase | eFunctionNameTypeFull)) {
     std::vector<uint32_t> temp_symbol_indexes;
@@ -1270,6 +1327,8 @@ static bool IsMemoryModuleWithoutProcess(ObjectFile *objfile) {
 }
 
 void Symtab::SaveToCache() {
+  EnsureSymbolsLoaded();
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
   DataFileCache *cache = GetSymtabCacheForObjectFile(m_objfile);
   if (!cache)
     return; // Caching is not enabled.
@@ -1309,6 +1368,62 @@ void Symtab::SaveToCache() {
   if (Encode(file))
     if (cache->SetCachedData(GetCacheKey(), file.GetData()))
       SetWasSavedToCache();
+}
+
+void Symtab::LoadSymbols() {
+  // Keep the module alive while loading; a deferred load can find it gone.
+  ModuleSP module_sp = m_objfile->GetModule();
+  if (!module_sp)
+    return;
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  Log *log = GetLog(LLDBLog::Symbols | LLDBLog::Modules);
+  if (LoadFromCache()) {
+    LLDB_LOG(log,
+             "Symtab: loaded the symbol table ({0} symbols) for {1} from the "
+             "index cache",
+             m_symbols.size(), GetFileSpecForLog());
+    return;
+  }
+  LLDB_LOG(log, "Symtab: parsing the full symbol table for {0}",
+           GetFileSpecForLog());
+  {
+    ElapsedTime elapsed(module_sp->GetSymtabParseTime());
+    m_objfile->ParseSymtab(*this);
+    SetWasParsedFromObjectFile();
+    Finalize();
+  }
+  LLDB_LOG(log, "Symtab: parsed the full symbol table ({0} symbols) for {1}",
+           m_symbols.size(), GetFileSpecForLog());
+  SaveToCache();
+}
+
+/// Locks \a module's mutex, to load its symbol table's deferred symbols.
+static std::unique_lock<std::recursive_mutex>
+LockModuleForDeferredLoad(Module &module) {
+  return std::unique_lock<std::recursive_mutex>(module.GetMutex());
+}
+
+void Symtab::LoadDeferredSymbols(const char *caller,
+                                 llvm::StringRef matched_name) {
+  // Lock the module's mutex before m_mutex: parsing the symbols locks the
+  // module's mutex, like ObjectFileMachO::ParseSymtab() calling
+  // Module::ResolveFileAddress(), and code that holds it calls into the symbol
+  // table, like Module::GetNumCompileUnits() into HasSourceFiles().
+  ModuleSP module_sp = m_objfile->GetModule();
+  std::unique_lock<std::recursive_mutex> module_guard;
+  if (module_sp)
+    module_guard = LockModuleForDeferredLoad(*module_sp);
+  std::lock_guard<std::recursive_mutex> guard(m_mutex);
+  // Another thread might have loaded the symbols while we waited, or this one
+  // is loading them and the object file called back in.
+  if (m_symbols_loaded || IsLoadingSymbolsOnThisThread())
+    return;
+  m_loading_thread = std::this_thread::get_id();
+  LoadSymbols();
+  m_symbols_loaded = true;
+  // Only clear this after setting m_symbols_loaded: in between, this thread
+  // would find the symbols neither loaded nor loading, and add them all again.
+  m_loading_thread = std::thread::id();
 }
 
 constexpr llvm::StringLiteral kIdentifierCStrMap("CMAP");
@@ -1390,7 +1505,9 @@ static_assert(
 /// uint8_t num_cstr_maps;
 /// UniqueCStringMap<uint32_t> cstr_maps[num_cstr_maps]
 bool Symtab::Encode(DataEncoder &encoder) const {
-  // Name indexes must be computed before calling this function.
+  // The symbols must be loaded, as an encoded deferred symbol table would have
+  // none. Name indexes must be computed before calling this function.
+  assert(m_symbols_loaded || IsLoadingSymbolsOnThisThread());
   assert(m_name_indexes_computed);
 
   // Encode the object file's signature
