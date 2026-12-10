@@ -153,15 +153,19 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF) {
   MRI = &MF.getRegInfo();
   TII = ST->getInstrInfo();
 
+  bool TgSplit =
+      ST->hasTgSplitSupport() && AMDGPU::isTgSplitEnabled(MF.getFunction());
   bool Changed = false;
 
   for (MachineFunction::iterator BI = MF.begin(), BE = MF.end(); BI != BE;
        ++BI) {
     MachineBasicBlock *MBB = &*BI;
+    bool DirtyLDS = true; // It is dirty if we had DS store or do not know.
     for (MachineBasicBlock::iterator I = MBB->begin(), E = MBB->end(); I != E;
          ++I) {
-      if (handleAsyncLDSLoadStore(*I)) {
+      if (DirtyLDS && handleAsyncLDSLoadStore(*I)) {
         Changed = true;
+        DirtyLDS = false;
         // We have split the current block, I points to the old instruction in
         // the new block. Fix the iterators.
         MBB = I->getParent();
@@ -169,6 +173,9 @@ bool AMDGPUPreRAHazardRecognizer::run(MachineFunction &MF) {
         BI = MBB->getIterator();
         continue;
       }
+      if (!DirtyLDS && I->mayStore())
+        DirtyLDS = TII->isDS(*I) || (TII->isFLAT(*I) &&
+                                     TII->mayAccessLDSThroughFlat(*I, TgSplit));
     }
   }
 
