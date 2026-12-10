@@ -395,10 +395,10 @@ define void @CallNoIPA() #0 {
   ret void
 }
 
-; Used, as the definition is dso_local, although the function is noipa.
+; Not used, as the function is noipa.
 define void @CallNoIPALocal() #0 {
 ; ATTR-LABEL: @CallNoIPALocal dso_preemptable{{$}}
-; ATTR: [1]: [0,1), @NoIPALocal(arg0, [0,1)){{$}}
+; ATTR: [1]: full-set, @NoIPALocal(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @NoIPALocal(ptr %x)
   ret void
@@ -413,10 +413,10 @@ define void @CallNoBuiltin() #0 {
   ret void
 }
 
-; Used, as the definition is dso_local, although the function is nobuiltin.
+; Not used, as the function is nobuiltin.
 define void @CallNoBuiltinLocal() #0 {
 ; ATTR-LABEL: @CallNoBuiltinLocal dso_preemptable{{$}}
-; ATTR: [1]: [0,1), @NoBuiltinLocal(arg0, [0,1)){{$}}
+; ATTR: [1]: full-set, @NoBuiltinLocal(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @NoBuiltinLocal(ptr %x)
   ret void
