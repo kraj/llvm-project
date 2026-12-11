@@ -123,15 +123,17 @@ contains
   recorded in the module file. The effective alignment is never lower than the
   natural alignment of the type or the alignment the compiler would have
   chosen anyway.
-  The copy-in buffer made when a non-contiguous section of an aligned array is
-  passed to a dummy argument that needs contiguous storage is aligned the same
-  way. This holds for an array designated directly (not as a component of a
-  derived type object). No other temporary makes an alignment promise: not the
-  copy made when the array is passed parenthesized or to a `VALUE` dummy
-  argument, and not the value of an expression involving the variable. On
-  targets where an aligned heap allocation lowers to an ordinary `malloc`
-  (Windows, GPU device code), a copy-in buffer that is allocated on the heap
-  only gets the allocator's alignment.
+  A copy that stands in for an aligned array at a call site is aligned the
+  same way: the copy-in buffer made when a non-contiguous section is passed to
+  a dummy argument that needs contiguous storage, the copy made when the array
+  or a section of it is passed parenthesized or to a `VALUE` dummy argument,
+  and the copy made for a vector-subscripted section. This holds for an array
+  designated directly (not as a component of a derived type object). A scalar
+  copy makes no alignment promise, and neither does any other temporary, such
+  as the value of an expression involving the variable. On targets where an
+  aligned heap allocation lowers to an ordinary `malloc` (Windows, GPU device
+  code), a stand-in copy that is allocated on the heap only gets the
+  allocator's alignment.
   Not supported yet: `ALLOCATABLE` and `POINTER` variables, `BIND(C)`
   variables, CUDA Fortran variables (including the local variables of a
   device subprogram) and the components of a derived type, which a directive
