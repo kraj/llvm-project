@@ -2612,6 +2612,8 @@ private:
         mightHaveReadHostSym;
 
     for (const Fortran::semantics::Symbol *symToPrivatize : info.localSymList) {
+      Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+          *this, *symToPrivatize, symToPrivatize->name());
       if (useDelayedPriv) {
         Fortran::lower::privatizeSymbol<fir::LocalitySpecifierOp>(
             *this, this->getFirOpBuilder(), localSymbols, allPrivatizedSymbols,
@@ -2624,6 +2626,8 @@ private:
 
     for (const Fortran::semantics::Symbol *symToPrivatize :
          info.localInitSymList) {
+      Fortran::lower::warnAlignmentIgnoredForPrivateCopy(
+          *this, *symToPrivatize, symToPrivatize->name());
       if (useDelayedPriv) {
         Fortran::lower::privatizeSymbol<fir::LocalitySpecifierOp>(
             *this, this->getFirOpBuilder(), localSymbols, allPrivatizedSymbols,

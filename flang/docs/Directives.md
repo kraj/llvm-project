@@ -147,10 +147,14 @@ contains
   Two different alignments for one name are an error. The directive applies to
   the variable itself, not yet to the private copies of it that OpenMP and
   OpenACC data-sharing and reduction clauses, OpenMP `THREADPRIVATE` and
-  `DO CONCURRENT` locality and `REDUCE` specifiers create. A COFF object file
-  (Windows) cannot express a section alignment above 8192 bytes, so a larger
-  alignment on a variable that is lowered to a global (a module variable or a
-  `SAVE`d variable, for example) is an error on such targets.
+  `DO CONCURRENT` locality and `REDUCE` specifiers create. Lowering warns
+  (`-Wignored-directive`) about the copies made for OpenMP privatization and
+  for OpenMP `REDUCTION` and `TASK_REDUCTION` clauses, for OpenACC `PRIVATE`,
+  `FIRSTPRIVATE` and `REDUCTION` clauses, and for `DO CONCURRENT` `LOCAL` and
+  `LOCAL_INIT` specifiers; the other copies are not diagnosed. A COFF object
+  file (Windows) cannot express a section alignment above 8192 bytes, so a
+  larger alignment on a variable that is lowered to a global (a module
+  variable or a `SAVE`d variable, for example) is an error on such targets.
 * `!dir$ vector always` forces vectorization on the following loop regardless
   of cost model decisions. The loop must still be vectorizable. The directive
   also allows the vectorizer to reorder floating-point operations in the loop
