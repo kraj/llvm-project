@@ -1288,6 +1288,17 @@ enum ChainCallArgIdx {
 };
 } // anonymous namespace
 
+/// Keep the callees of the indirect call \p Call, which is lowered from
+/// \p Info, in its call site info.
+static void addCallSiteInfo(MachineFunction &MF, const MachineInstr &Call,
+                            const CallLowering::CallLoweringInfo &Info) {
+  MachineFunction::CallSiteInfo CSInfo;
+  if (Info.CB)
+    Info.CB->getCalleesMetadata(CSInfo.Callees);
+  if (MF.needsCallSiteInfo(CSInfo))
+    MF.addCallSiteInfo(&Call, std::move(CSInfo));
+}
+
 bool AMDGPUCallLowering::lowerTailCall(
     MachineIRBuilder &MIRBuilder, CallLoweringInfo &Info,
     SmallVectorImpl<ArgInfo> &OutArgs) const {
@@ -1503,6 +1514,7 @@ bool AMDGPUCallLowering::lowerTailCall(
 
   // Now we can add the actual call instruction to the correct basic block.
   MIRBuilder.insertInstr(MIB);
+  addCallSiteInfo(MF, *MIB, Info);
 
   // If this is a whole wave tail call, we need to constrain the register for
   // the original EXEC.
@@ -1734,6 +1746,7 @@ bool AMDGPUCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   // Now we can add the actual call instruction to the correct position.
   MIRBuilder.insertInstr(MIB);
+  addCallSiteInfo(MF, *MIB, Info);
 
   // Finally we can copy the returned value back into its virtual-register. In
   // symmetry with the arguments, the physical register must be an
