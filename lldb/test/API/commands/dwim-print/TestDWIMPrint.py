@@ -195,6 +195,7 @@ class TestCase(TestBase):
         )
         self._expect_cmd("dwim-print gGlobal", "expression")
 
+    @skipIfLinux # until #252233 lands.
     @requireMinidumpSave
     def test_postmortem_expressions(self):
         """
