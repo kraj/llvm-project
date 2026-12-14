@@ -888,12 +888,15 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
   // It is up to user to deal with truncated bits.
   // S1, S16, S32 and S64 results are handled with specific rules. Remaining
   // (result, source) pairs with valid register classes are covered by the
-  // generic UniBRC/DivBRC wildcard rules.
+  // generic UniBRC/DivBRC wildcard rules -- except for a uniform 16-bit
+  // result, which UniBRC cannot match. Hence, uniform S16 results
+  // is a seperate rule.
   addRulesForGOpcs({G_TRUNC})
       .Any({{UniS1, UniS16}, {{None}, {None}}}) // should be combined away
       .Any({{UniS1, UniS32}, {{None}, {None}}}) // should be combined away
       .Any({{UniS1, UniS64}, {{None}, {None}}}) // should be combined away
       .Any({{UniS16, S32}, {{Sgpr16}, {Sgpr32}}})
+      .Any({{UniS16, S64}, {{Sgpr16}, {Sgpr64}}})
       .Any({{UniBRC, UniBRC}, {{SgprBRC}, {SgprBRC}}})
       .Any({{DivBRC, DivBRC}, {{VgprBRC}, {VgprBRC}}})
       .Any({{UniV2S16, V2S32}, {{SgprV2S16}, {SgprV2S32}}})
