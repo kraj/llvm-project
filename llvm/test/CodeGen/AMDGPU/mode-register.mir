@@ -112,6 +112,24 @@ body: |
     S_ENDPGM 0
 ...
 ---
+# The denormal setreg leaves DP_ROUND RNE from entry, so the F64 instruction
+# needs no setreg.
+# CHECK-LABEL: name: rtn_after_denorm_setreg
+# CHECK-LABEL: bb.0:
+# CHECK: S_SETREG_IMM32_B32 3, 2305
+# CHECK-NOT: S_SETREG_IMM32_B32
+# CHECK: S_ENDPGM
+
+name: rtn_after_denorm_setreg
+
+body: |
+  bb.0:
+    liveins: $vgpr1_vgpr2
+    S_SETREG_IMM32_B32 3, 2305, implicit-def $mode, implicit $mode
+    $vgpr1_vgpr2 = V_FRACT_F64_e32 killed $vgpr1_vgpr2, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+---
 # CHECK-LABEL: name: rtz_from_rtn
 # CHECK-LABEL: bb.1:
 # CHECK: S_SETREG_IMM32_B32 3, 2177
