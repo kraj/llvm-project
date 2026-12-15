@@ -1909,7 +1909,8 @@ bool ProcessGDBRemote::CalculateThreadStopInfo(ThreadGDBRemote *thread) {
     // hasn't yet hit the breakpoint instruction), note that in the
     // Thread state so we will hit the breakpoint when we resume execution.
     if (!GetThreadStopInfoFromJSON(thread, stop_info_sp)) {
-      addr_t pc = thread->GetRegisterContext()->GetPC();
+      const ProcessAddress pc =
+          thread->GetRegisterContext()->GetPCProcessAddress();
       BreakpointSiteSP bp_site_sp =
           thread->GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
       if (bp_site_sp && IsBreakpointSitePhysicallyEnabled(*bp_site_sp))
@@ -2030,7 +2031,8 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
   if (!thread_sp->StopInfoIsUpToDate()) {
     thread_sp->SetStopInfo(StopInfoSP());
 
-    addr_t pc = thread_sp->GetRegisterContext()->GetPC();
+    const ProcessAddress pc =
+        thread_sp->GetRegisterContext()->GetPCProcessAddress();
     BreakpointSiteSP bp_site_sp =
         thread_sp->GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
     if (bp_site_sp && IsBreakpointSitePhysicallyEnabled(*bp_site_sp))
@@ -2214,8 +2216,9 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
 
           // Assume if we're at a BreakpointSite, we hit it.
           handled = true;
-          addr_t pc =
-              thread_sp->GetRegisterContext()->GetPC() + m_breakpoint_pc_offset;
+          const ProcessAddress pc =
+              thread_sp->GetRegisterContext()->GetPCProcessAddress() +
+              m_breakpoint_pc_offset;
           BreakpointSiteSP bp_site_sp =
               thread_sp->GetProcess()->GetBreakpointSiteList().FindByAddress(
                   pc);
@@ -2230,8 +2233,9 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
               thread_sp->SetThreadHitBreakpointSite();
 
             if (bp_site_sp->ValidForThisThread(*thread_sp)) {
+              // A register holds a bare address.
               if (m_breakpoint_pc_offset != 0)
-                thread_sp->GetRegisterContext()->SetPC(pc);
+                thread_sp->GetRegisterContext()->SetPC(pc.GetValue());
               thread_sp->SetStopInfo(
                   StopInfo::CreateStopReasonWithBreakpointSiteID(
                       *thread_sp, bp_site_sp->GetID()));
