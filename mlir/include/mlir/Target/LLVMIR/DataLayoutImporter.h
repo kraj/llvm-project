@@ -22,7 +22,6 @@ class DataLayout;
 } // namespace llvm
 
 namespace mlir {
-class DataLayoutSpecInterface;
 class FloatType;
 class MLIRContext;
 
@@ -30,13 +29,6 @@ namespace LLVM::detail {
 /// Returns a supported MLIR floating point type of the given bit width or
 /// null if the bit width is not supported.
 FloatType getFloatType(MLIRContext *context, unsigned width);
-
-/// Translate the properties representable in DLTI. When importing a module,
-/// pass its location to diagnose unsupported properties and return a null
-/// attribute on error.
-DataLayoutSpecInterface importDataLayout(const llvm::DataLayout &layout,
-                                         MLIRContext *context,
-                                         std::optional<Location> loc);
 } // namespace LLVM::detail
 } // namespace mlir
 

@@ -1,6 +1,7 @@
 set(LLVM_LINK_COMPONENTS nativecodegen AsmParser BitReader Core)
 
 add_mlir_unittest(MLIRTargetLLVMTests
+  DataLayoutRoundTrip.cpp
   ImportGEPInRange.cpp
   SerializeNVVMTarget.cpp
   SerializeROCDLTarget.cpp
@@ -14,6 +15,7 @@ mlir_target_link_libraries(MLIRTargetLLVMTests
   PRIVATE
   MLIRTargetLLVM
   MLIRTargetLLVMIRImport
+  MLIRLLVMIRDataLayout
   MLIRDLTIDialect
   MLIRNVVMTarget
   MLIRROCDLTarget
