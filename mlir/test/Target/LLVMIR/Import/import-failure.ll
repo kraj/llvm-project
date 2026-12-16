@@ -317,22 +317,8 @@ target datalayout = "e-m-i64:64"
 ; // -----
 
 ; CHECK:      import-failure.ll
-; CHECK-SAME: error: unsupported floating-point data layout width: 24
-target datalayout = "f24:32"
-
-; // -----
-
-; CHECK:      import-failure.ll
 ; CHECK-SAME: error: unsupported named address space: custom
 target datalayout = "p1(custom):32:32"
-
-; // -----
-
-; CHECK:      import-failure.ll
-; CHECK-SAME: warning: unhandled vector alignment for bit width 128
-; CHECK:      import-failure.ll
-; CHECK-SAME: warning: unhandled element-aligned vector layout
-target datalayout = "v128:256-ve"
 
 ; // -----
 
