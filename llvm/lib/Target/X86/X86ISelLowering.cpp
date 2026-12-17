@@ -4553,7 +4553,7 @@ static SDValue widenSubVector(MVT VT, SDValue Vec, bool ZeroNewElements,
       Vec = extract128BitVector(Vec, 0, DAG, dl);
   }
   SDValue Res = ZeroNewElements ? getZeroVector(VT, Subtarget, DAG, dl)
-                                : DAG.getUNDEF(VT);
+                                : DAG.getPOISON(VT);
   return DAG.getInsertSubvector(dl, Res, Vec, 0);
 }
 
