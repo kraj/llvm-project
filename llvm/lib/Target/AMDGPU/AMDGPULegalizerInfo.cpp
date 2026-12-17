@@ -3896,11 +3896,16 @@ static bool allowApproxFunc(const MachineFunction &MF, unsigned Flags) {
   return Flags & MachineInstr::FmAfn;
 }
 
+/// Return true if the function flushes f32 denormals.
+static bool flushesF32Denormals(const MachineFunction &MF) {
+  return MF.getDenormalMode(APFloat::IEEEsingle()).Input ==
+         DenormalMode::PreserveSign;
+}
+
 static bool needsDenormHandlingF32(const MachineFunction &MF, Register Src,
                                    unsigned Flags) {
   return !valueIsKnownNeverF32Denorm(MF.getRegInfo(), Src) &&
-         MF.getDenormalMode(APFloat::IEEEsingle()).Input !=
-             DenormalMode::PreserveSign;
+         !flushesF32Denormals(MF);
 }
 
 std::pair<Register, Register>
@@ -4154,7 +4159,9 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
 
   assert(Ty == F32);
 
-  if (!needsDenormHandlingF32(B.getMF(), Src, Flags)) {
+  // The result is a denormal for x < -126, even if x is not a denormal. So only
+  // the denormal mode can make the scaling unnecessary.
+  if (flushesF32Denormals(B.getMF())) {
     B.buildIntrinsic(Intrinsic::amdgcn_exp2, ArrayRef<Register>{Dst})
         .addUse(Src)
         .setMIFlags(Flags);
@@ -4217,7 +4224,8 @@ bool AMDGPULegalizerInfo::legalizeFExpUnsafe(MachineIRBuilder &B, Register Dst,
                                              Register X, unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  // The result can be a denormal even if X is not.
+  if (Ty != F32 || flushesF32Denormals(B.getMF())) {
     return legalizeFExpUnsafeImpl(B, Dst, X, Flags, /*IsExp10=*/false);
   }
 
@@ -4246,7 +4254,8 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
                                                unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  // The result can be a denormal even if X is not.
+  if (Ty != F32 || flushesF32Denormals(B.getMF())) {
     // exp2(x * 0x1.a92000p+1f) * exp2(x * 0x1.4f0978p-11f);
     auto K0 = B.buildFConstant(Ty, 0x1.a92000p+1f);
     auto K1 = B.buildFConstant(Ty, 0x1.4f0978p-11f);
@@ -4427,7 +4436,7 @@ bool AMDGPULegalizerInfo::legalizeFExp(MachineInstr &MI,
   assert(Ty == F32);
 
   // TODO: Interpret allowApproxFunc as ignoring DAZ. This is currently copying
-  // library behavior. Also, is known-not-daz source sufficient?
+  // library behavior.
   if (allowApproxFunc(MF, Flags)) {
     IsExp10 ? legalizeFExp10Unsafe(B, Dst, X, Flags)
             : legalizeFExpUnsafe(B, Dst, X, Flags);

@@ -2642,13 +2642,17 @@ bool AMDGPUTargetLowering::allowApproxFunc(const SelectionDAG &DAG,
   return Flags.hasApproximateFuncs();
 }
 
+/// Return true if the function flushes f32 denormals.
+static bool flushesF32Denormals(const SelectionDAG &DAG) {
+  return DAG.getMachineFunction()
+             .getDenormalMode(APFloat::IEEEsingle())
+             .Input == DenormalMode::PreserveSign;
+}
+
 bool AMDGPUTargetLowering::needsDenormHandlingF32(const SelectionDAG &DAG,
                                                   SDValue Src,
                                                   SDNodeFlags Flags) {
-  return !valueIsKnownNeverF32Denorm(Src) &&
-         DAG.getMachineFunction()
-                 .getDenormalMode(APFloat::IEEEsingle())
-                 .Input != DenormalMode::PreserveSign;
+  return !valueIsKnownNeverF32Denorm(Src) && !flushesF32Denormals(DAG);
 }
 
 SDValue AMDGPUTargetLowering::getIsFinite(SelectionDAG &DAG, SDValue Src,
@@ -3010,7 +3014,9 @@ SDValue AMDGPUTargetLowering::lowerFEXP2(SDValue Op, SelectionDAG &DAG) const {
 
   assert(VT == MVT::f32);
 
-  if (!needsDenormHandlingF32(DAG, Src, Flags))
+  // The result is a denormal for x < -126, even if x is not a denormal. So only
+  // the denormal mode can make the scaling unnecessary.
+  if (flushesF32Denormals(DAG))
     return DAG.getNode(AMDGPUISD::EXP, SL, MVT::f32, Src, Flags);
 
   // bool needs_scaling = x < -0x1.f80000p+6f;
@@ -3061,7 +3067,8 @@ SDValue AMDGPUTargetLowering::lowerFEXPUnsafe(SDValue X, const SDLoc &SL,
                                               SelectionDAG &DAG,
                                               SDNodeFlags Flags) const {
   EVT VT = X.getValueType();
-  if (VT != MVT::f32 || !needsDenormHandlingF32(DAG, X, Flags))
+  // The result can be a denormal even if X is not.
+  if (VT != MVT::f32 || flushesF32Denormals(DAG))
     return lowerFEXPUnsafeImpl(X, SL, DAG, Flags, /*IsExp10=*/false);
 
   EVT SetCCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
@@ -3099,7 +3106,8 @@ SDValue AMDGPUTargetLowering::lowerFEXP10Unsafe(SDValue X, const SDLoc &SL,
   const unsigned Exp2Op = VT == MVT::f32 ? static_cast<unsigned>(AMDGPUISD::EXP)
                                          : static_cast<unsigned>(ISD::FEXP2);
 
-  if (VT != MVT::f32 || !needsDenormHandlingF32(DAG, X, Flags)) {
+  // The result can be a denormal even if X is not.
+  if (VT != MVT::f32 || flushesF32Denormals(DAG)) {
     // exp2(x * 0x1.a92000p+1f) * exp2(x * 0x1.4f0978p-11f);
     SDValue K0 = DAG.getConstantFP(0x1.a92000p+1f, SL, VT);
     SDValue K1 = DAG.getConstantFP(0x1.4f0978p-11f, SL, VT);
@@ -3157,7 +3165,7 @@ SDValue AMDGPUTargetLowering::lowerFEXP(SDValue Op, SelectionDAG &DAG) const {
   const bool IsExp10 = Op.getOpcode() == ISD::FEXP10;
 
   // TODO: Interpret allowApproxFunc as ignoring DAZ. This is currently copying
-  // library behavior. Also, is known-not-daz source sufficient?
+  // library behavior.
   if (allowApproxFunc(DAG, Flags)) { // TODO: Does this really require fast?
     return IsExp10 ? lowerFEXP10Unsafe(X, SL, DAG, Flags)
                    : lowerFEXPUnsafe(X, SL, DAG, Flags);
