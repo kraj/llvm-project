@@ -25,6 +25,7 @@
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Threading.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
+#include "clang/CIR/Dialect/Analysis/CIRBlockAddressAnalysis.h"
 #include "clang/CIR/Dialect/Analysis/CIRConstantFolding.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "llvm/ADT/BitmaskEnum.h"
@@ -34,6 +35,7 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/TimeProfiler.h"
+#include <optional>
 
 using namespace cir;
 
@@ -76,33 +78,21 @@ static bool mayExitVia(Exits exits, Exits kinds) {
 
 namespace {
 
-/// The labels whose address a global takes, by function. Collected once per
+/// The labels whose address the module takes, by function. Collected once per
 /// module, when an analysis first reaches an indirect goto; thread-safe.
-class GlobalBlockAddresses {
+class LazyBlockAddresses {
 public:
-  explicit GlobalBlockAddresses(mlir::ModuleOp module) : module(module) {}
+  explicit LazyBlockAddresses(mlir::ModuleOp module) : module(module) {}
 
   llvm::ArrayRef<LabelAttr> lookup(mlir::StringAttr func) {
-    llvm::call_once(collected, [&] { collect(); });
-    auto it = labels.find(func);
-    return it == labels.end() ? llvm::ArrayRef<LabelAttr>() : it->second;
+    llvm::call_once(collected, [&] { analysis.emplace(module); });
+    return analysis->getLabels(func);
   }
 
 private:
-  void collect() {
-    if (!module)
-      return;
-    for (GlobalOp global : module.getOps<GlobalOp>())
-      global->walk([&](mlir::Operation *op) {
-        walkBlockAddressLabels(op, [&](mlir::StringAttr func, LabelAttr label) {
-          labels[func].push_back(label);
-        });
-      });
-  }
-
   mlir::ModuleOp module;
   llvm::once_flag collected;
-  llvm::DenseMap<mlir::StringAttr, llvm::SmallVector<LabelAttr>> labels;
+  std::optional<BlockAddressAnalysis> analysis;
 };
 
 /// The labels gotos can reach. A reached goto may target a label in a region
@@ -110,8 +100,8 @@ private:
 /// becomes a target.
 class GotoTargets {
 public:
-  GotoTargets(FuncOp func, GlobalBlockAddresses &globalAddresses)
-      : func(func), globalAddresses(globalAddresses) {}
+  GotoTargets(FuncOp func, LazyBlockAddresses &blockAddresses)
+      : func(func), blockAddresses(blockAddresses) {}
 
   /// Forget the gotos the previous walk reached.
   void startWalk() {
@@ -139,7 +129,7 @@ private:
   void updateTargetAncestors();
 
   FuncOp func;
-  GlobalBlockAddresses &globalAddresses;
+  LazyBlockAddresses &blockAddresses;
   llvm::DenseSet<LabelAttr> targets;
   llvm::DenseSet<mlir::Operation *> targetAncestors;
   llvm::DenseSet<LabelAttr> reachedGotos;
@@ -152,8 +142,8 @@ private:
 
 class FunctionExitAnalyzer {
 public:
-  FunctionExitAnalyzer(FuncOp func, GlobalBlockAddresses &globalAddresses)
-      : func(func), gotoTargets(func, globalAddresses) {}
+  FunctionExitAnalyzer(FuncOp func, LazyBlockAddresses &blockAddresses)
+      : func(func), gotoTargets(func, blockAddresses) {}
 
   void run(FunctionExitResult &result);
 
@@ -396,17 +386,9 @@ void GotoTargets::addAddressTakenLabels() {
   if (addedAddressTakenLabels)
     return;
   addedAddressTakenLabels = true;
-  mlir::StringAttr funcName = func.getSymNameAttr();
-  auto addFromOp = [&](mlir::Operation *op) {
-    walkBlockAddressLabels(op,
-                           [&](mlir::StringAttr labelFunc, LabelAttr label) {
-                             if (labelFunc == funcName)
-                               targets.insert(label);
-                           });
-  };
-  func.getBody().walk(addFromOp);
-  // As in the CFG, addresses taken in static initializers count too.
-  targets.insert_range(globalAddresses.lookup(funcName));
+  // Every label whose address the module takes; as in the CFG, those taken in
+  // static initializers count too.
+  targets.insert_range(blockAddresses.lookup(func.getSymNameAttr()));
 }
 
 void GotoTargets::updateTargetAncestors() {
@@ -822,10 +804,10 @@ cir::analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<FuncOp> funcs) {
   size_t numTasks = results.size() < minFuncsForThreads
                         ? 1
                         : llvm::divideCeil(results.size(), funcsPerTask);
-  GlobalBlockAddresses globalAddresses(module);
+  LazyBlockAddresses blockAddresses(module);
   mlir::parallelFor(module.getContext(), 0, numTasks, [&](size_t task) {
     for (size_t i = task; i < results.size(); i += numTasks)
-      FunctionExitAnalyzer(results[i].func, globalAddresses).run(results[i]);
+      FunctionExitAnalyzer(results[i].func, blockAddresses).run(results[i]);
   });
   return results;
 }

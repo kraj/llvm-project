@@ -5,10 +5,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+#include "clang/CIR/Dialect/Analysis/CIRBlockAddressAnalysis.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/TimeProfiler.h"
 #include <memory>
 
@@ -25,19 +26,16 @@ struct GotoSolverPass : public impl::GotoSolverBase<GotoSolverPass> {
   void runOnOperation() override;
 };
 
+/// `addrTakenLabels` are the labels of `func` whose address is taken, in the
+/// order of the indirect branch's successors (see BlockAddressAnalysis).
 static void process(cir::FuncOp func,
-                    llvm::ArrayRef<cir::LabelAttr> globalBlockAddrLabels) {
+                    llvm::ArrayRef<cir::LabelAttr> addrTakenLabels) {
   mlir::OpBuilder rewriter(func.getContext());
   llvm::DenseMap<cir::LabelAttr, Block *> labels;
   llvm::SmallVector<cir::GotoOp, 4> gotos;
   llvm::SmallVector<cir::IndirectGotoOp> indirectGotos;
-  // Address-taken labels in a deterministic order: those referenced from global
-  // initializers first (in initializer order), then those taken by a
-  // cir.block_address op (in IR order).  A label may be named more than once (a
-  // dispatch table can list it twice); a block only needs to be a successor
-  // once, so keep the first occurrence.
-  llvm::SmallSetVector<cir::LabelAttr, 4> addrTakenLabels(
-      llvm::from_range, globalBlockAddrLabels);
+  llvm::SmallDenseSet<cir::LabelAttr, 4> isAddrTaken(llvm::from_range,
+                                                     addrTakenLabels);
 
   func.getBody().walk([&](mlir::Operation *op) {
     if (auto lab = dyn_cast<cir::LabelOp>(op)) {
@@ -46,15 +44,13 @@ static void process(cir::FuncOp func,
       gotos.push_back(goTo);
     } else if (auto indirect = dyn_cast<cir::IndirectGotoOp>(op)) {
       indirectGotos.push_back(indirect);
-    } else if (auto blockAddr = dyn_cast<cir::BlockAddressOp>(op)) {
-      addrTakenLabels.insert(blockAddr.getBlockAddrInfo().getLabel());
     }
   });
 
   // Drop LabelOps whose address is never taken; the rest may be indirect-branch
   // successors and must survive.
   for (auto [label, block] : labels) {
-    if (!addrTakenLabels.contains(label)) {
+    if (!isAddrTaken.contains(label)) {
       if (auto labelOp = dyn_cast<cir::LabelOp>(&block->front()))
         labelOp.erase();
     }
@@ -112,34 +108,9 @@ static void process(cir::FuncOp func,
 void GotoSolverPass::runOnOperation() {
   llvm::TimeTraceScope scope("Goto Solver");
 
-  // Block addresses also appear in attributes: global initializers and
-  // cir.const values. Collect, per target function and in walk order, the
-  // labels referenced this way so their LabelOps survive and join the
-  // indirect branch's successors. A SetVector keeps the first occurrence
-  // in order: a label named more than once is a successor only once.
-  //
-  // process() collects cir.block_address ops in IR order; this scan covers
-  // only attribute-carried addresses (globals, constants) that no
-  // function-body walk sees. BlockAddressOp stays out so op labels keep
-  // their IR-order phase instead of sorting with the attributes.
-  llvm::DenseMap<mlir::StringAttr, llvm::SmallSetVector<cir::LabelAttr, 4>>
-      globalBlockAddrLabels;
-  mlir::ModuleOp module = mlir::cast<mlir::ModuleOp>(getOperation());
-  module.walk([&](mlir::Operation *op) {
-    if (mlir::isa<cir::BlockAddressOp>(op))
-      return;
-    cir::walkBlockAddressLabels(
-        op, [&](mlir::StringAttr func, cir::LabelAttr label) {
-          globalBlockAddrLabels[func].insert(label);
-        });
-  });
-
-  for (cir::FuncOp func : module.getOps<cir::FuncOp>()) {
-    auto it = globalBlockAddrLabels.find(func.getSymNameAttr());
-    process(func, it == globalBlockAddrLabels.end()
-                      ? llvm::ArrayRef<cir::LabelAttr>()
-                      : it->second.getArrayRef());
-  }
+  auto &blockAddresses = getAnalysis<cir::BlockAddressAnalysis>();
+  for (cir::FuncOp func : getOperation().getOps<cir::FuncOp>())
+    process(func, blockAddresses.getLabels(func.getSymNameAttr()));
 }
 
 } // namespace
