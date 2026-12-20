@@ -1,9 +1,14 @@
-//===-- Implementation header for exp2m1f ------------------------*- C++-*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Single-precision implementation of exp2m1f.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_EXP2M1F_H
@@ -14,12 +19,12 @@
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
+#include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
-#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/math/exp10f_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -151,14 +156,14 @@ LIBC_INLINE float exp2m1f(float x) {
   // kf = (hi + mid) * 2^5 = round(x * 2^5)
   float kf = 0;
   int k = 0;
-#ifdef LIBC_TARGET_CPU_HAS_NEAREST_INT
-  kf = fputil::nearest_integer(x * 32.0f);
-  k = static_cast<int>(kf);
-#else
-  constexpr float HALF[2] = {0.5f, -0.5f};
-  k = static_cast<int>(fputil::multiply_add(x, 32.0f, HALF[x < 0.0f]));
-  kf = static_cast<float>(k);
-#endif // LIBC_TARGET_CPU_HAS_NEAREST_INT
+  if constexpr (fputil::HAS_ROUNDEVEN<float>) {
+    kf = fputil::nearest_integer(x * 32.0f);
+    k = static_cast<int>(kf);
+  } else {
+    constexpr float HALF[2] = {0.5f, -0.5f};
+    k = static_cast<int>(fputil::multiply_add(x, 32.0f, HALF[x < 0.0f]));
+    kf = static_cast<float>(k);
+  }
 
   // lo = x - (hi + mid) = x - kf * 2^(-5)
   double lo = fputil::sub_multiply(x, 0x1.0p-5f, kf);
