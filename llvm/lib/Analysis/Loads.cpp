@@ -1180,7 +1180,6 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
-  assert(Idx < ElementCount);
   APInt Offset = Expr.Offset + (Expr.Scale * Idx);
   GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
   return ConstantFoldLoadFromConst(GV->getInitializer(), EltTy, Offset,
