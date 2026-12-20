@@ -406,30 +406,30 @@ LIBC_INLINE float powf(float x, float y) {
     double r_d = pp * exp2_k;
     return static_cast<float>(r_d);
 #else // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-#ifdef LIBC_TARGET_CPU_HAS_FMA
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     // Absorbing +-ERR into 1.0 computes both bounds using two parallel FMAs.
     constexpr double ERR = 0x1.5p-39;
     double pp_hi = fputil::multiply_add(f, poly, 1.0 + ERR);
     double pp_lo = fputil::multiply_add(f, poly, 1.0 - ERR);
     double r_d = pp_hi * exp2_k;
-#else  // !LIBC_TARGET_CPU_HAS_FMA
+#else  // !LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     // Without FMA, compute unbiased pp = f * poly + 1.0 directly.
     double pp = fputil::multiply_add(f, poly, 1.0);
     double r_d = pp * exp2_k;
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
     float res = static_cast<float>(r_d);
 
     // Since 2^k is an exact power of 2, testing if the bounds round to the same
     // float is equivalent to testing the fully scaled bounds.
-#ifdef LIBC_TARGET_CPU_HAS_FMA
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     float upper = static_cast<float>(pp_hi);
     float lower = static_cast<float>(pp_lo);
-#else  // !LIBC_TARGET_CPU_HAS_FMA
+#else  // !LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     constexpr double ERR = 0x1.5p-39;
     float upper = static_cast<float>(pp + ERR);
     float lower = static_cast<float>(pp - ERR);
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
     if (LIBC_LIKELY(upper == lower))
       return res;
@@ -480,20 +480,20 @@ LIBC_INLINE float powf(float x, float y) {
 
   constexpr double ERR = 0x1.5p-39;
 
-#ifdef LIBC_TARGET_CPU_HAS_FMA
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   // Absorbing +-ERR into 1.0 computes both bounds using two parallel FMAs.
   double pp_hi = fputil::multiply_add(f, poly, 1.0 + ERR);
   double pp_lo = fputil::multiply_add(f, poly, 1.0 - ERR);
   double u_hi = fputil::multiply_add(pp_hi, exp2_k, denorm_bias);
   double u_lo = fputil::multiply_add(pp_lo, exp2_k, denorm_bias);
-#else  // !LIBC_TARGET_CPU_HAS_FMA
+#else  // !LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   // Without FMA, compute unbiased pp = f * poly + 1.0 directly.
   double pp = fputil::multiply_add(f, poly, 1.0);
   double r_d = pp * exp2_k;
   double err = ERR * r_d;
   double u_hi = (r_d + err) + denorm_bias;
   double u_lo = (r_d - err) + denorm_bias;
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
   if (LIBC_LIKELY(u_hi == u_lo)) {
     if (LIBC_UNLIKELY(u_hi == denorm_bias))
@@ -501,9 +501,9 @@ LIBC_INLINE float powf(float x, float y) {
 
     float res = static_cast<float>(u_hi - denorm_bias);
     if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
-#ifdef LIBC_TARGET_CPU_HAS_FMA
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
       double pp = fputil::multiply_add(f, poly, 1.0);
-#endif // LIBC_TARGET_CPU_HAS_FMA
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
       if (static_cast<float>(pp) < 1.0f)
         fputil::raise_underflow_except_if_required<float>();
       return res;
