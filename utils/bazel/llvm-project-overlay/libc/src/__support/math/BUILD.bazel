@@ -1125,6 +1125,7 @@ libc_support_library(
     name = "copysign",
     hdrs = ["copysign.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:manipulation_functions",
         "//libc/src/__support/macros:config",
     ],
@@ -1144,6 +1145,7 @@ libc_support_library(
     name = "copysignf",
     hdrs = ["copysignf.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:manipulation_functions",
         "//libc/src/__support/macros:config",
     ],
@@ -1174,8 +1176,11 @@ libc_support_library(
     hdrs = ["copysignf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:manipulation_functions",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:architectures",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2128,8 +2133,10 @@ libc_support_library(
     name = "isnan",
     hdrs = ["isnan.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2137,8 +2144,10 @@ libc_support_library(
     name = "isnanf",
     hdrs = ["isnanf.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2166,8 +2175,11 @@ libc_support_library(
     name = "isnanl",
     hdrs = ["isnanl.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
+        "//libc/src/__support/macros/properties:types",
     ],
 )
 
@@ -3780,6 +3792,7 @@ libc_support_library(
     name = "fabs",
     hdrs = ["fabs.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:basic_operations",
         "//libc/src/__support/macros:config",
     ],
@@ -3799,6 +3812,7 @@ libc_support_library(
     name = "fabsf",
     hdrs = ["fabsf.h"],
     deps = [
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:basic_operations",
         "//libc/src/__support/macros:config",
     ],
@@ -3829,6 +3843,7 @@ libc_support_library(
     hdrs = ["fabsf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
+        "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:basic_operations",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros/properties:architectures",
