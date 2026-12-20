@@ -862,7 +862,6 @@ add_header_library(
     ceilf16.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
   FLAGS
@@ -2380,6 +2379,8 @@ add_header_library(
   DEPENDS
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
+  FLAGS
+    ROUND_OPT
 )
 
 add_header_library(
@@ -2399,6 +2400,8 @@ add_header_library(
   DEPENDS
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
+  FLAGS
+    ROUND_OPT
 )
 
 add_header_library(
@@ -2419,6 +2422,8 @@ add_header_library(
     libc.include.llvm-libc-macros.float16_macros
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
+  FLAGS
+    ROUND_OPT
 )
 
 add_header_library(
@@ -2594,7 +2599,6 @@ add_header_library(
     rintf16.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
   FLAGS
@@ -2616,11 +2620,7 @@ add_header_library(
     round.h
   DEPENDS
     libc.src.__support.FPUtil.nearest_integer_operations
-    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
-    libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.compiler
-    libc.src.__support.macros.properties.cpu_features
   FLAGS
     ROUND_OPT
 )
@@ -2687,7 +2687,6 @@ add_header_library(
     roundevenf16.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
   FLAGS
@@ -2709,11 +2708,7 @@ add_header_library(
     roundf.h
   DEPENDS
     libc.src.__support.FPUtil.nearest_integer_operations
-    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
-    libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.compiler
-    libc.src.__support.macros.properties.cpu_features
   FLAGS
     ROUND_OPT
 )
@@ -2734,7 +2729,6 @@ add_header_library(
     roundf16.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
   FLAGS
@@ -4016,7 +4010,6 @@ add_header_library(
     floorf16.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
   FLAGS
@@ -6773,7 +6766,6 @@ add_header_library(
     truncf16.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
     libc.src.__support.macros.config
   FLAGS

@@ -1107,10 +1107,8 @@ libc_support_library(
     hdrs = ["ceilf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2860,10 +2858,8 @@ libc_support_library(
     hdrs = ["rintf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2881,11 +2877,7 @@ libc_support_library(
     hdrs = ["round.h"],
     deps = [
         "//libc/src/__support/FPUtil:nearest_integer_operations",
-        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:compiler",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2942,10 +2934,8 @@ libc_support_library(
     hdrs = ["roundevenf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2963,11 +2953,7 @@ libc_support_library(
     hdrs = ["roundf.h"],
     deps = [
         "//libc/src/__support/FPUtil:nearest_integer_operations",
-        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:compiler",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2986,10 +2972,8 @@ libc_support_library(
     hdrs = ["roundf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -4173,10 +4157,8 @@ libc_support_library(
     hdrs = ["floorf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -6691,10 +6673,8 @@ libc_support_library(
     hdrs = ["truncf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:nearest_integer_operations",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
