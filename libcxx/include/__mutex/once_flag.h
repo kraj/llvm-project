@@ -86,11 +86,7 @@ class __call_once_param {
 public:
   explicit __call_once_param(_Fp& __f) : __f_(__f) {}
 
-  void operator()() {
-    [&]<size_t... _Indices>(__index_sequence<_Indices...>) -> void {
-      std::__invoke(std::get<_Indices>(std::move(__f_))...);
-    }(__make_index_sequence<tuple_size<_Fp>::value>());
-  }
+  void operator()() { std::__apply(std::move(__f_)); }
 };
 
 #else

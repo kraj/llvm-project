@@ -83,9 +83,7 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX20 _Tp& __mu(reference_wrapper<_Tp> __t, _Uj&)
 
 template <class _Ti, class... _Uj, __enable_if_t<is_bind_expression<_Ti>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX20 __direct_invoke_result_t<_Ti&, _Uj...> __mu(_Ti& __ti, tuple<_Uj...>& __uj) {
-  return [&]<size_t... _Indices>(__index_sequence<_Indices...>) -> __direct_invoke_result_t<_Ti&, _Uj...> {
-    return __ti(std::forward<_Uj>(std::get<_Indices>(__uj))...);
-  }(__index_sequence_for<_Uj...>{});
+  return std::__apply(__ti, __uj);
 }
 
 template <bool _IsPh, class _Ti, class _Uj>

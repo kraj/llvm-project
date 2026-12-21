@@ -431,13 +431,13 @@ private:
         second(std::forward<_Args2>(std::get<_I2>(__second_args))...) {}
 
 public:
-  template <class _Self, class _Func>
-  static constexpr __direct_invoke_result_t<_Func,
+  template <class _Self, class... _FrontArgs>
+  static constexpr __direct_invoke_result_t<_FrontArgs...,
                                             __copy_cvref_t<_Self, first_type>,
                                             __copy_cvref_t<_Self, second_type>>
-  __apply(_Self&& __self, _Func&& __func) noexcept(
-      __is_nothrow_invocable_v<_Func, __copy_cvref_t<_Self, first_type>, __copy_cvref_t<_Self, second_type>>) {
-    return std::__invoke(std::forward<_Func>(__func),
+  __apply(_Self&& __self, _FrontArgs&&... __front_args) noexcept(
+      __is_nothrow_invocable_v<_FrontArgs..., __copy_cvref_t<_Self, first_type>, __copy_cvref_t<_Self, second_type>>) {
+    return std::__invoke(std::forward<_FrontArgs>(__front_args)...,
                          std::forward<__copy_cvref_t<_Self, first_type>>(__self.first),
                          std::forward<__copy_cvref_t<_Self, second_type>>(__self.second));
   }

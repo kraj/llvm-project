@@ -193,11 +193,13 @@ public:
     return *this;
   }
 
-  template <class _Self, class _Func>
-  static constexpr __direct_invoke_result_t<_Func, _Iter, _Sent>
-  __apply(_Self&& __self, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func, _Iter, _Sent>) {
-    return std::__invoke(
-        std::forward<_Func>(__func), std::forward<_Self>(__self).begin(), std::forward<_Self>(__self).end());
+  template <class _Self, class... _FrontArgs>
+  static constexpr __direct_invoke_result_t<_FrontArgs..., _Iter, _Sent>
+  __apply(_Self&& __self,
+          _FrontArgs&&... __front_args) noexcept(__is_nothrow_invocable_v<_FrontArgs..., _Iter, _Sent>) {
+    return std::__invoke(std::forward<_FrontArgs>(__front_args)...,
+                         std::forward<_Self>(__self).begin(),
+                         std::forward<_Self>(__self).end());
   }
 };
 

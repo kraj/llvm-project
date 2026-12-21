@@ -488,10 +488,11 @@ struct _LIBCPP_DECLSPEC_EMPTY_BASES
      ...);
   }
 
-  template <class _Self, class _Func>
-  static constexpr __direct_invoke_result_t<_Func, __tuple_forward<_Self, _Tp>...>
-  __apply(_Self&& __self, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func, __tuple_forward<_Self, _Tp>...>) {
-    return std::__invoke(std::forward<_Func>(__func),
+  template <class _Self, class... _FrontArgs>
+  static constexpr __direct_invoke_result_t<_FrontArgs..., __tuple_forward<_Self, _Tp>...>
+  __apply(_Self&& __self, _FrontArgs&&... __front_args) noexcept(
+      __is_nothrow_invocable_v<_FrontArgs..., __tuple_forward<_Self, _Tp>...>) {
+    return std::__invoke(std::forward<_FrontArgs>(__front_args)...,
                          static_cast<__tuple_forward<_Self, _Tp>&&>(
                              static_cast<__copy_cvref_t<_Self, __tuple_leaf<_Indx, _Tp>>&&>(__self).__value_)...);
   }
@@ -950,12 +951,13 @@ public:
   }
 #    endif   // _LIBCPP_STD_VER >= 23
 
-  template <class _Self, class _Func>
-  static constexpr auto __apply(_Self&& __self, _Func&& __func) noexcept(noexcept(
-      _BaseT::__apply(std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_), std::forward<_Func>(__func))))
+  template <class _Self, class... _FrontArgs>
+  static constexpr auto __apply(_Self&& __self, _FrontArgs&&... __front_args) noexcept(noexcept(_BaseT::__apply(
+      std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_), std::forward<_FrontArgs>(__front_args)...)))
       -> decltype(_BaseT::__apply(std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_),
-                                  std::forward<_Func>(__func))) {
-    return _BaseT::__apply(std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_), std::forward<_Func>(__func));
+                                  std::forward<_FrontArgs>(__front_args)...)) {
+    return _BaseT::__apply(
+        std::forward<__copy_cvref_t<_Self, _BaseT>>(__self.__base_), std::forward<_FrontArgs>(__front_args)...);
   }
 };
 
@@ -995,9 +997,10 @@ public:
   }
 #    endif
 
-  template <class _Self, class _Func>
-  static constexpr decltype(auto) __apply(_Self&&, _Func&& __func) noexcept(__is_nothrow_invocable_v<_Func>) {
-    return std::__invoke(std::forward<_Func>(__func));
+  template <class _Self, class... _FrontArgs>
+  static constexpr decltype(auto)
+  __apply(_Self&&, _FrontArgs&&... __front_args) noexcept(__is_nothrow_invocable_v<_FrontArgs...>) {
+    return std::__invoke(std::forward<_FrontArgs>(__front_args)...);
   }
 };
 _LIBCPP_DIAGNOSTIC_POP
