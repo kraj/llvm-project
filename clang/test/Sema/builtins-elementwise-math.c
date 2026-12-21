@@ -1,4 +1,6 @@
-// RUN: %clang_cc1 -std=c99 %s -pedantic -verify -triple=x86_64-apple-darwin9
+// RUN: %clang_cc1 -std=c99 %s -pedantic -verify -triple=aarch64 -target-feature +sve
+
+#include <arm_sve.h>
 
 typedef double double2 __attribute__((ext_vector_type(2)));
 typedef double double4 __attribute__((ext_vector_type(4)));
@@ -418,7 +420,7 @@ void test_builtin_elementwise_min(int i, short s, double d, float4 v, int3 iv, u
   // expected-warning@-1 {{builtin '__builtin_elementwise_min' is deprecated}}
 }
 
-void test_builtin_elementwise_maximum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p) {
+void test_builtin_elementwise_maximum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p, svfloat32_t svf32) {
   i = __builtin_elementwise_maximum(p, d);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int *')}}
 
@@ -448,6 +450,9 @@ void test_builtin_elementwise_maximum(int i, short s, float f, double d, float4 
 
   fv = __builtin_elementwise_maximum(fv, fv);
 
+  svf32 = __builtin_elementwise_maximum(svf32, svf32);
+  // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'svfloat32_t' (aka '__SVFloat32_t'))}}
+
   i = __builtin_elementwise_maximum(iv, iv);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int3' (vector of 3 'int' values))}}
 
@@ -463,7 +468,7 @@ void test_builtin_elementwise_maximum(int i, short s, float f, double d, float4 
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was '_Complex float')}}
 }
 
-void test_builtin_elementwise_minimum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p) {
+void test_builtin_elementwise_minimum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p, svfloat32_t svf32) {
   i = __builtin_elementwise_minimum(p, d);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int *')}}
 
@@ -493,6 +498,9 @@ void test_builtin_elementwise_minimum(int i, short s, float f, double d, float4 
 
   fv = __builtin_elementwise_minimum(fv, fv);
 
+  svf32 = __builtin_elementwise_minimum(svf32, svf32);
+  // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'svfloat32_t' (aka '__SVFloat32_t'))}}
+
   i = __builtin_elementwise_minimum(iv, iv);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int3' (vector of 3 'int' values))}}
 
@@ -508,7 +516,8 @@ void test_builtin_elementwise_minimum(int i, short s, float f, double d, float4 
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was '_Complex float')}}
 }
 
-void test_builtin_elementwise_maximumnum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p) {
+void test_builtin_elementwise_maximumnum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p,
+  svmfloat8_t sv8, svint32_t svi32, svfloat32_t svf32) {
   i = __builtin_elementwise_maximumnum(p, d);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int *')}}
 
@@ -538,6 +547,14 @@ void test_builtin_elementwise_maximumnum(int i, short s, float f, double d, floa
 
   fv = __builtin_elementwise_maximumnum(fv, fv);
 
+  sv8 = __builtin_elementwise_maximumnum(sv8, sv8);
+  // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'svmfloat8_t' (aka '__SVMfloat8_t'))}}
+
+  svi32 = __builtin_elementwise_maximumnum(svi32, svi32);
+  // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'svint32_t' (aka '__SVInt32_t'))}}
+
+  svf32 = __builtin_elementwise_maximumnum(svf32, svf32);
+
   i = __builtin_elementwise_maximumnum(iv, iv);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int3' (vector of 3 'int' values))}}
 
@@ -553,7 +570,7 @@ void test_builtin_elementwise_maximumnum(int i, short s, float f, double d, floa
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was '_Complex float')}}
 }
 
-void test_builtin_elementwise_minimumnum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p) {
+void test_builtin_elementwise_minimumnum(int i, short s, float f, double d, float4 fv, double4 dv, int3 iv, unsigned3 uv, int *p, svmfloat8_t sv8, svint32_t svi32, svfloat32_t svf32) {
   i = __builtin_elementwise_minimumnum(p, d);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int *')}}
 
@@ -582,6 +599,14 @@ void test_builtin_elementwise_minimumnum(int i, short s, float f, double d, floa
   // expected-error@-1 {{arguments are of different types ('float' vs 'double')}}
 
   fv = __builtin_elementwise_minimumnum(fv, fv);
+
+  sv8 = __builtin_elementwise_minimumnum(sv8, sv8);
+  // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'svmfloat8_t' (aka '__SVMfloat8_t'))}}
+
+  svi32 = __builtin_elementwise_minimumnum(svi32, svi32);
+  // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'svint32_t' (aka '__SVInt32_t'))}}
+
+  svf32 = __builtin_elementwise_minimumnum(svf32, svf32);
 
   i = __builtin_elementwise_minimumnum(iv, iv);
   // expected-error@-1 {{1st argument must be a scalar or vector of floating-point types (was 'int3' (vector of 3 'int' values))}}
