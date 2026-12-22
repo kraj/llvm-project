@@ -1,14 +1,20 @@
-//===-- Utils used by both MPCWrapper and MPFRWrapper----------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of common utilities for MPCWrapper and MPFRWrapper.
+///
+//===----------------------------------------------------------------------===//
 
 #include "MPCommon.h"
 
 #include "src/__support/CPP/algorithm.h"
+#include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/cast.h"
@@ -743,9 +749,9 @@ template <> float128 MPFRNumber::as<float128>() const {
 
 #ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 template <> float80 MPFRNumber::as<float80>() const {
-  return fputil::cast<float80>(mpfr_get_ld(value, mpfr_rounding));
+  return cpp::bit_cast<float80>(mpfr_get_ld(value, mpfr_rounding));
 }
-#endif
+#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
 template <> bfloat16 MPFRNumber::as<bfloat16>() const {
   return fputil::cast<bfloat16>(mpfr_get_flt(value, mpfr_rounding));

@@ -1,9 +1,14 @@
-//===-- Utils which wrap MPFR ---------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// MPFR test wrapper utilities.
+///
 //===----------------------------------------------------------------------===//
 
 #include "MPFRUtils.h"
@@ -13,6 +18,7 @@
 #include "src/__support/CPP/stringstream.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/float16.h"
+#include "src/__support/FPUtil/float80.h"
 #include "src/__support/FPUtil/fpbits_str.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/types.h"
@@ -450,6 +456,10 @@ template void explain_binary_operation_one_output_error(
 template void explain_binary_operation_one_output_error(
     Operation, const BinaryInput<long double> &, float16, double, RoundingMode);
 #endif
+#ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
+template void explain_binary_operation_one_output_error(
+    Operation, const BinaryInput<float80> &, float80, double, RoundingMode);
+#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 #if defined(LIBC_TYPES_HAS_NATIVE_FLOAT128) &&                                 \
     defined(LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE)
 template void explain_binary_operation_one_output_error(
@@ -746,6 +756,12 @@ template bool
 compare_binary_operation_one_output(Operation, const BinaryInput<long double> &,
                                     float16, double, RoundingMode);
 #endif
+#ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
+template bool compare_binary_operation_one_output(Operation,
+                                                  const BinaryInput<float80> &,
+                                                  float80, double,
+                                                  RoundingMode);
+#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 #if defined(LIBC_TYPES_HAS_NATIVE_FLOAT128) &&                                 \
     defined(LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE)
 template bool compare_binary_operation_one_output(Operation,
