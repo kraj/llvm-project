@@ -1,0 +1,45 @@
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown \
+; RUN:   --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_bfloat16 %s -o - \
+; RUN:   | FileCheck %s --implicit-check-not=OpTypeFloat --implicit-check-not=DebugValue \
+; RUN:   --implicit-check-not="OpCapability Float16" \
+; RUN:   --implicit-check-not="OpCapability BFloat16TypeKHR"
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown \
+; RUN:   --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_bfloat16 %s -o - -filetype=obj | spirv-val %}
+
+; half and bfloat are both 16-bit DW_ATE_float types, so a DIBasicType cannot
+; tell them apart. A constant #dbg_value of either must still get its own
+; SPIR-V type: OpTypeFloat 16 for half and OpTypeFloat 16 0 for bfloat.
+;
+; The module declares neither type. Debug info must not add the Float16
+; capability that OpTypeFloat 16 requires, nor the BFloat16TypeKHR capability
+; that OpTypeFloat 16 0 requires, so neither constant can be typed and both
+; DebugValues are dropped. The variables are still described.
+
+; CHECK: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK: %[[#HALF_NAME:]] = OpString "half_var"
+; CHECK: %[[#BFLOAT_NAME:]] = OpString "bfloat_var"
+; CHECK: OpExtInst %[[#]] %[[#EXT]] DebugLocalVariable %[[#HALF_NAME]]
+; CHECK: OpExtInst %[[#]] %[[#EXT]] DebugLocalVariable %[[#BFLOAT_NAME]]
+
+define spir_func void @f() !dbg !5 {
+entry:
+    #dbg_value(half 0xH3E00, !9, !DIExpression(), !11)
+    #dbg_value(bfloat 0xR3FC0, !10, !DIExpression(), !11)
+  ret void, !dbg !11
+}
+
+!llvm.dbg.cu = !{!0}
+!llvm.module.flags = !{!2, !3}
+
+!0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: "clang", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug, splitDebugInlining: false, nameTableKind: None)
+!1 = !DIFile(filename: "debug-value-constant-no-bfloat-no-half.c", directory: "/src")
+!2 = !{i32 7, !"Dwarf Version", i32 5}
+!3 = !{i32 2, !"Debug Info Version", i32 3}
+!4 = !DISubroutineType(types: !6)
+!5 = distinct !DISubprogram(name: "f", linkageName: "f", scope: !1, file: !1, line: 1, type: !4, scopeLine: 1, flags: DIFlagPrototyped, spFlags: DISPFlagDefinition, unit: !0)
+!6 = !{null}
+!7 = !DIBasicType(name: "_Float16", size: 16, encoding: DW_ATE_float)
+!8 = !DIBasicType(name: "__bf16", size: 16, encoding: DW_ATE_float)
+!9 = !DILocalVariable(name: "half_var", scope: !5, file: !1, line: 2, type: !7)
+!10 = !DILocalVariable(name: "bfloat_var", scope: !5, file: !1, line: 3, type: !8)
+!11 = !DILocation(line: 4, column: 3, scope: !5)
