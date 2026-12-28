@@ -207,8 +207,8 @@ static Value *
 simplifyDemandedFPClassMinMax(KnownFPClass &Known, Intrinsic::ID IID,
                               const CallInst *CI, FPClassTest DemandedMask,
                               KnownFPClass KnownLHS, KnownFPClass KnownRHS,
-                              const Function &F, bool NSZ) {
-  bool OrderedZeroSign = !NSZ;
+                              const Function &F, bool HasNSZ) {
+  const bool OrderedZeroSign = !HasNSZ;
 
   KnownFPClass::MinMaxKind OpKind;
   switch (IID) {
@@ -294,7 +294,7 @@ simplifyDemandedFPClassMinMax(KnownFPClass &Known, Intrinsic::ID IID,
 
   Type *EltTy = CI->getType()->getScalarType();
   DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
-  Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, OpKind, Mode);
+  Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, OpKind, Mode, HasNSZ);
   Known.knownNot(~DemandedMask);
 
   return getFPClassConstant(CI->getType(), Known,
@@ -1200,26 +1200,28 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Type *EltTy = VTy->getScalarType();
       bool IsMultiUnitFPType = EltTy->isMultiUnitFPType();
 
-      FPClassTest DemandedSrcMask = DemandedMask & (fcNan | fcPosInf);
-      if (DemandedMask & fcNan)
-        DemandedSrcMask |= fcNan;
-
       DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
+
+      FPClassTest DemandedSrcMask = fcNone;
 
       // log(x) can be negative zero or subnormal if x is close to +1.0 for the
       // PPCDoubleDouble type.
-      if (IsMultiUnitFPType && (DemandedMask & (fcNegZero | fcSubnormal))) {
+      if (IsMultiUnitFPType &&
+          (DemandedMask & (fcNegZero | fcSubnormal | fcPosNormal))) {
         DemandedSrcMask |= fcPosNormal;
         // Note that DoubleAPFloat::isDenormal considers 1.0 + DBL_TRUE_MIN to
         // be denormal, which APFloat::classify treats as fcSubnormal.
         DemandedSrcMask |= fcPosSubnormal;
       }
 
-      // log(x < 0) = nan
-      if (DemandedMask & fcNan)
-        DemandedSrcMask |= (fcNegative & ~fcNegZero);
+      if (DemandedMask & fcSNan)
+        DemandedSrcMask |= fcSNan;
 
-      // log(0) = -inf
+      // log(x < 0.0) == qNaN
+      if (DemandedMask & fcQNan)
+        DemandedSrcMask |= fcNan | fcNegInf | fcNegNormal | fcNegSubnormal;
+
+      // log(0.0) == -inf
       if (DemandedMask & fcNegInf) {
         DemandedSrcMask |= fcZero;
 
@@ -1228,12 +1230,21 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           DemandedSrcMask |= fcSubnormal;
       }
 
-      if (DemandedMask & fcNormal)
-        DemandedSrcMask |= fcNormal | fcSubnormal;
+      // log(x) < 0.0 when x < 1.0
+      if (DemandedMask & fcNegNormal)
+        DemandedSrcMask |= fcPosNormal | fcPosSubnormal;
 
-      // log(1) = 0
-      if (DemandedMask & fcZero)
+      // log(1.0) == +0.0
+      if (DemandedMask & fcPosZero)
         DemandedSrcMask |= fcPosNormal;
+
+      // log(x) > 0.0 when x > 1.0
+      if (DemandedMask & fcPosNormal)
+        DemandedSrcMask |= fcPosNormal;
+
+      // log(+inf) == +inf
+      if (DemandedMask & fcPosInf)
+        DemandedSrcMask |= fcPosInf;
 
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, DemandedSrcMask, KnownSrc, SQ,
