@@ -4643,7 +4643,92 @@ private:
     return true;
   }
 
+  // Unfold bitcast (select cond, val1, val2) to ptr
+  //   => select cond, (bitcast val1 to ptr), (bitcast val2 to ptr)
+  // and  bitcast (phi val1, val2) to ptr
+  //   => phi ((bitcast val1 to ptr), (bitcast val2 to ptr))
+  bool unfoldBitCast(BitCastInst &BC) {
+    Type *Ty = BC.getType();
+    if (!Ty->isPointerTy())
+      return false;
+
+    // If V is a bitcast of a pointer of the same type, return that pointer.
+    auto GetPtr = [&](Value *V) -> Value * {
+      auto *Cast = dyn_cast<BitCastInst>(V);
+      return Cast && Cast->getSrcTy() == Ty ? Cast->getOperand(0) : nullptr;
+    };
+    auto GetOrCreatePtr = [&](Value *V) -> Value * {
+      if (Value *Ptr = GetPtr(V))
+        return Ptr;
+      return IRB.CreateBitCast(V, Ty, V->getName() + ".sroa.cast");
+    };
+
+    auto *Op = cast<Instruction>(BC.getOperand(0));
+    Value *New;
+    if (Value *Ptr = GetPtr(Op)) {
+      New = Ptr;
+    } else if (auto *SI = dyn_cast<SelectInst>(Op)) {
+      // A vector condition can't select between pointers.
+      if (SI->getCondition()->getType()->isVectorTy())
+        return false;
+
+      IRB.SetInsertPoint(&BC);
+      Value *True = GetOrCreatePtr(SI->getTrueValue());
+      Value *False = GetOrCreatePtr(SI->getFalseValue());
+      New = IRB.CreateSelect(SI->getCondition(), True, False,
+                             SI->getName() + ".sroa.sel", SI);
+    } else if (auto *Phi = dyn_cast<PHINode>(Op)) {
+      for (auto [V, BB] : zip(Phi->incoming_values(), Phi->blocks())) {
+        // To prevent infinitely expanding recursive phis, bail on nested phis
+        // and selects.
+        if (isa<PHINode, SelectInst>(V))
+          return false;
+        // Bail if there is no place for the bitcast in the predecessor.
+        if (V == BB->getTerminator() || BB->getTerminator()->isEHPad())
+          return false;
+      }
+
+      IRB.SetInsertPoint(Phi);
+      PHINode *NewPhi = IRB.CreatePHI(Ty, Phi->getNumIncomingValues(),
+                                      Phi->getName() + ".sroa.phi");
+      for (auto [V, BB] : zip(Phi->incoming_values(), Phi->blocks())) {
+        Value *Ptr;
+        if (int I = NewPhi->getBasicBlockIndex(BB); I >= 0) {
+          Ptr = NewPhi->getIncomingValue(I);
+        } else {
+          IRB.SetInsertPoint(BB->getTerminator());
+          Ptr = GetOrCreatePtr(V);
+        }
+        NewPhi->addIncoming(Ptr, BB);
+      }
+      New = NewPhi;
+    } else {
+      return false;
+    }
+
+    LLVM_DEBUG(dbgs() << "  Rewriting bitcast to pointer:\n";
+               dbgs() << "    original: " << *Op << "\n";
+               dbgs() << "              " << BC << "\n";
+               dbgs() << "          to: " << *New << "\n";);
+
+    Visited.erase(&BC);
+    BC.replaceAllUsesWith(New);
+    BC.eraseFromParent();
+    if (Op->use_empty()) {
+      Visited.erase(Op);
+      salvageDebugInfo(*Op);
+      Op->eraseFromParent();
+    }
+    Instruction *NewI = cast<Instruction>(New);
+    Visited.insert(NewI);
+    enqueueUsers(*NewI);
+    return true;
+  }
+
   bool visitBitCastInst(BitCastInst &BC) {
+    if (unfoldBitCast(BC))
+      return true;
+
     enqueueUsers(BC);
     return false;
   }
