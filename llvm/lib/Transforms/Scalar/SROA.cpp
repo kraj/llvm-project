@@ -1396,6 +1396,14 @@ private:
     if (!IsOffsetKnown)
       return PI.setAborted(&I);
 
+    // For PHIs and selects of byte types, the rewriter gets the type of the
+    // pointer from its bitcast. Bail out if the operand is not such a bitcast.
+    if (I.getType()->isByteOrByteVectorTy()) {
+      auto *BC = dyn_cast<BitCastInst>(*U);
+      if (!BC || !BC->getSrcTy()->isPointerTy())
+        return PI.setAborted(&I);
+    }
+
     // See if we already have computed info on this node.
     uint64_t &Size = PHIOrSelectSizes[&I];
     if (!Size) {
@@ -1614,7 +1622,6 @@ static bool isSafePHIToSpeculate(PHINode &PN) {
   // TODO: Allow recursive phi users.
   BasicBlock *BB = PN.getParent();
   Align MaxAlign;
-  uint64_t APWidth = DL.getIndexTypeSizeInBits(PN.getType());
   Type *LoadType = nullptr;
   for (User *U : PN.users()) {
     LoadInst *LI = dyn_cast<LoadInst>(U);
@@ -1646,6 +1653,7 @@ static bool isSafePHIToSpeculate(PHINode &PN) {
   if (!LoadType)
     return false;
 
+  uint64_t APWidth = DL.getIndexTypeSizeInBits(PN.getType());
   APInt LoadSize =
       APInt(APWidth, DL.getTypeStoreSize(LoadType).getFixedValue());
 
@@ -3444,6 +3452,12 @@ private:
   }
 
   Value *getNewAllocaSlicePtr(IRBuilderTy &IRB, Type *PointerTy) {
+    // For byte types, create a pointer of the original type and bitcast it.
+    if (PointerTy->isByteOrByteVectorTy())
+      return IRB.CreateBitCast(
+          getNewAllocaSlicePtr(IRB, cast<BitCastInst>(OldPtr)->getSrcTy()),
+          PointerTy);
+
     // Note that the offset computation can use BeginOffset or NewBeginOffset
     // interchangeably for unsplit slices.
     assert(IsSplit || BeginOffset == NewBeginOffset);
