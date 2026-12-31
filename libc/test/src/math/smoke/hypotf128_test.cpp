@@ -24,6 +24,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/macros/properties/types.h"
+#include "src/__support/math/hypotf128_double_eval.h"
 #include "src/__support/math/hypotf128_integer_eval.h"
 #include "src/math/hypotf128.h"
 
@@ -117,6 +118,14 @@ static_assert(
                 0x40382000'00000000'00c00000'00000000_u128)
                 .get_val()))
         .uintval() == 0x406fb000'00000000'02400000'00000002_u128);
+
+LIBC_NOINLINE static float128 hypotf128_double_eval(float128 x, float128 y) {
+  using LIBC_NAMESPACE::fputil::Float128;
+  return LIBC_NAMESPACE::cpp::bit_cast<float128>(
+      LIBC_NAMESPACE::math::double_eval::hypotf128(
+          LIBC_NAMESPACE::cpp::bit_cast<Float128>(x),
+          LIBC_NAMESPACE::cpp::bit_cast<Float128>(y)));
+}
 
 LIBC_NOINLINE static float128 hypotf128_integer_eval(float128 x, float128 y) {
   using LIBC_NAMESPACE::fputil::Float128;
@@ -335,11 +344,15 @@ public:
   }
 
 LIST_HYPOTF128_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypotf128)
+LIST_HYPOTF128_SMOKE_TESTS(DoubleEval, hypotf128_double_eval)
 LIST_HYPOTF128_SMOKE_TESTS(IntegerEval, hypotf128_integer_eval)
 
 #ifdef LIBC_TEST_FTZ_DAZ
 TEST_F(LlvmLibcHypotf128TestDefault, FTZDAZNormal) {
   test_ftz_daz_normal(&LIBC_NAMESPACE::hypotf128);
+}
+TEST_F(LlvmLibcHypotf128TestDoubleEval, FTZDAZNormal) {
+  test_ftz_daz_normal(&hypotf128_double_eval);
 }
 TEST_F(LlvmLibcHypotf128TestIntegerEval, FTZDAZNormal) {
   test_ftz_daz_normal(&hypotf128_integer_eval);
